@@ -583,6 +583,7 @@ export class BeatVideoComposer extends HTMLElement {
   // Hit test for modal/drawer close buttons
   _hitTestInfoClose(x,y){const W=this.layout.W;return x>=W-80 && x<=W-40 && y>=110 && y<=150;}
   _hitTestCommentsClose(x,y){const W=this.layout.W;return x>=W-50 && x<=W-20 && y>=20 && y<=60;}
+  _hitTestCopyBtn(x,y){const W=this.layout.W,H=this.layout.H;const cx=W/2-140,cy=H-60;return x>=cx && x<=cx+280 && y>=cy && y<=cy+40;}
 
   _toggleMute(){this._muted=!this._muted;this.audio.muted=this._muted;this._hit={id:"mute",at:performance.now()};}
   _toggleInfo(){this._infoOpen=!this._infoOpen;this._hit={id:"info",at:performance.now()};}
@@ -592,6 +593,12 @@ export class BeatVideoComposer extends HTMLElement {
 
   _bindPad(){
     this.canvas.style.touchAction="manipulation";
+    this.canvas.addEventListener("pointermove",e=>{
+      if(!this._infoOpen)return;
+      const box=this.canvas.getBoundingClientRect(),k=this.canvas.width/box.width,x=(e.clientX-box.left)*k,y=(e.clientY-box.top)*k;
+      const hover=this._hitTestCopyBtn(x,y);
+      if(hover!==this._copyBtnHover){this._copyBtnHover=hover;this._drawPoster();}
+    });
     this.canvas.addEventListener("pointerdown",e=>{
       if(!this.beat)return;
       const box=this.canvas.getBoundingClientRect(),k=this.canvas.width/box.width,x=(e.clientX-box.left)*k,y=(e.clientY-box.top)*k;
@@ -605,6 +612,16 @@ export class BeatVideoComposer extends HTMLElement {
       if(this._hitTestLike(x,y)){this._toggleLike();return;}
       if(this._hitTestComment(x,y)){this._toggleComments();return;}
       if(this._hitTestShare(x,y)){this._triggerShare();return;}
+      if(this._infoOpen && this._hitTestCopyBtn(x,y)){
+        const descs=this._generateDescriptions();
+        this._copyBtnIndex=(this._copyBtnIndex||0)+1;
+        if(this._copyBtnIndex>=descs.length)this._copyBtnIndex=0;
+        navigator.clipboard.writeText(descs[this._copyBtnIndex]).then(()=>{
+          this._copyBtnState=true;this._drawPoster();
+          setTimeout(()=>{this._copyBtnState=false;this._drawPoster();},1500);
+        }).catch(()=>{this._copyBtnState=false;});
+        return;
+      }
       // Original pad buttons (visual only)
       const b=this._padButtons().find(b=>Math.hypot(x-b.x,y-b.y)<=b.r*1.15 && !b.visualOnly);
       if(b)this.press(b.id);
@@ -658,6 +675,11 @@ export class BeatVideoComposer extends HTMLElement {
 
     // Safe guides (preview only)
     if(pv&&this.config.showSafe&&this.guides)this._drawSafeArea();
+
+    // Ticker: texto deslizante infinito (solo en preview, encima de todo)
+    if(pv){
+      this._drawTicker(t,fd);
+    }
 
     // Modals/Drawers (on top of everything)
     this._drawInfoModal(t,fd);
@@ -795,7 +817,13 @@ export class BeatVideoComposer extends HTMLElement {
 
   _drawWaveformProgress(t,pr,at,dur,amp,fd){
     const ctx=this.ctx,{W}=this.layout,L=this.layout;const wv=this._waveformData;
-    const wy=L.waveTop,wh=L.waveHeight,bs=L.waveBars,gp=L.waveGap,bw=(W-L.margin*2-gp*(bs-1))/bs,sx=L.margin,cy=wy+wh/2;
+    // Waveform alineada a zona segura con mismo gap que botón 2x (6px a cada lado)
+    const safeGap=6;
+    const wy=L.waveTop,wh=L.waveHeight,bs=L.waveBars,gp=L.waveGap;
+    const sx=L.margin+safeGap;
+    const maxX=L.safe.right-safeGap;
+    const bw=(maxX-sx-gp*(bs-1))/bs;
+    const cy=wy+wh/2;
 
     if(wv&&wv.peaks.length){
       const pk=wv.peaks,tf=pk.length,pf=Math.round(pr*tf);
@@ -808,21 +836,42 @@ export class BeatVideoComposer extends HTMLElement {
       for(let i=0;i<bs;i++){const w=0.3+0.7*Math.abs(Math.sin(i*0.7+t*5.2)*Math.cos(i*0.23-t*2.1)),lv=0.15+amp*0.85*w,h=Math.max(2,wh*lv),bx=sx+i*(bw+gp),pl=(i/bs)<pr;const gr=ctx.createLinearGradient(bx,cy-h/2,bx,cy+h/2);gr.addColorStop(0,pl?ACCENT_GLOW:"rgba(255,255,255,0.2)");gr.addColorStop(1,pl?ACCENT:"rgba(255,255,255,0.05)");ctx.fillStyle=gr;roundRectPath(ctx,bx,cy-h/2,bw,h,bw/2);ctx.fill();}
     }
 
-    // Progress bar
-    const py=L.progressTop,pw=W-L.margin*2;ctx.fillStyle="rgba(255,255,255,0.1)";roundRectPath(ctx,L.margin,py,pw,L.progressHeight,L.progressHeight/2);ctx.fill();ctx.fillStyle=ACCENT;roundRectPath(ctx,L.margin,py,pw*pr,L.progressHeight,L.progressHeight/2);ctx.fill();
+    // Progress bar (misma anchura que waveform)
+    const py=L.progressTop;
+    const px=L.margin+safeGap;
+    const pw=L.safe.right-L.margin-2*safeGap;
+    ctx.fillStyle="rgba(255,255,255,0.1)";roundRectPath(ctx,px,py,pw,L.progressHeight,L.progressHeight/2);ctx.fill();ctx.fillStyle=ACCENT;roundRectPath(ctx,px,py,pw*pr,L.progressHeight,L.progressHeight/2);ctx.fill();
 
-    // Times (above progress bar)
+    // Times (above progress bar) - alineados a waveform
     const ty = py + (L.timeOffsetY ?? -18);
-    ctx.fillStyle="rgba(250,250,250,0.9)";ctx.font=`500 ${L.timeSize}px ${MONO}`;ctx.textAlign="left";ctx.textBaseline="bottom";ctx.fillText(formatTime(at),L.timeLeft,ty);ctx.textAlign="right";ctx.fillText(formatTime(dur),L.timeRight,ty);ctx.textBaseline="alphabetic";
+    ctx.fillStyle="rgba(250,250,250,0.9)";ctx.font=`500 ${L.timeSize}px ${MONO}`;ctx.textAlign="left";ctx.textBaseline="bottom";ctx.fillText(formatTime(at),px,ty);ctx.textAlign="right";ctx.fillText(formatTime(dur),px+pw,ty);ctx.textBaseline="alphabetic";
   }
 
   _drawBioAndMP(t,fd){
     const ctx=this.ctx,{W}=this.layout,L=this.layout;const bp=this._appear(t,0.72);
     ctx.save();ctx.globalAlpha=bp.alpha*fd;ctx.translate(0,bp.offset);
     ctx.textAlign="center";ctx.textBaseline="top";
-    // Línea 1: invitación
+    // Línea 1: invitación con icono INFO (i en círculo)
     ctx.fillStyle=LIGHT;ctx.font=`400 ${L.bioSize}px ${SANS}`;
-    ctx.fillText("Escuchá el beat completo en la página web",W/2,L.bioTop);
+    const bioText="Escuchá el beat completo en la página web";
+    const bioX=W/2;
+    // Dibujar icono INFO a la izquierda del texto
+    const iconSize=L.bioSize*0.9;
+    const iconX=bioX-measure(ctx,bioText)/2-iconSize-6;
+    const iconY=L.bioTop+iconSize/2;
+    ctx.save();
+    ctx.strokeStyle=LINK_BLUE;
+    ctx.lineWidth=Math.max(1.5,iconSize*0.12);
+    ctx.beginPath();ctx.arc(iconX,iconY,iconSize/2,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle=LINK_BLUE;
+    ctx.font=`600 ${iconSize*0.55}px ${SANS}`;
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText("i",iconX,iconY);
+    ctx.restore();
+    // Texto
+    ctx.fillStyle=LIGHT;ctx.font=`400 ${L.bioSize}px ${SANS}`;
+    ctx.textAlign="center";ctx.textBaseline="top";
+    ctx.fillText(bioText,bioX,L.bioTop);
     // Línea 2: link azul tipo hipervínculo
     const link=String(this.config.web||"elbunker.com.ar").replace(/^https?:\/\//i,"").replace(/^www\./i,"").replace(/\/+$/,"");
     const lsz=Math.round(L.bioSize*0.95);
@@ -835,21 +884,28 @@ export class BeatVideoComposer extends HTMLElement {
     ctx.beginPath();ctx.moveTo(W/2-lw/2,ly+lsz*1.14);ctx.lineTo(W/2+lw/2,ly+lsz*1.14);ctx.stroke();
     ctx.restore();
 
-    // 3 puntos breves arriba del botón de pago
+    // 3 puntos breves arriba del botón de pago (checks grises estilo web El Búnker)
     if(this.config.showMercadoPago!==false){
       const pp=this._appear(t,0.76);ctx.save();ctx.globalAlpha=pp.alpha*fd;ctx.translate(0,pp.offset);
       const labels=["Descarga inmediata","Licencia para uso comercial","Formato WAV"];
       const ps=L.mpPointSize,pgap=L.mpPointGap;
       ctx.font=`400 ${ps}px ${SANS}`;ctx.textAlign="left";ctx.textBaseline="middle";
-      const dotR=Math.max(2.5,ps*0.16),tg=ps*0.62;
+      const checkSize=ps*0.9,tg=ps*0.55;
       const maxW=Math.max(...labels.map(lb=>measure(ctx,lb)));
-      const startX=W/2-(dotR*2+tg+maxW)/2;
+      const startX=W/2-(checkSize+tg+maxW)/2;
       labels.forEach((lb,i)=>{
         const cy=L.mpPointsTop+i*pgap;
-        ctx.fillStyle=LINK_BLUE;
-        ctx.beginPath();ctx.arc(startX+dotR,cy,dotR,0,Math.PI*2);ctx.fill();
+        // Checkmark gris
+        ctx.strokeStyle="rgba(163,163,163,0.7)";
+        ctx.lineWidth=Math.max(2,ps*0.12);
+        ctx.lineCap="round";ctx.lineJoin="round";
+        ctx.beginPath();
+        ctx.moveTo(startX+checkSize*0.22,cy);
+        ctx.lineTo(startX+checkSize*0.48,cy+checkSize*0.28);
+        ctx.lineTo(startX+checkSize*0.82,cy-checkSize*0.3);
+        ctx.stroke();
         ctx.fillStyle="rgba(250,250,250,0.8)";
-        ctx.fillText(lb,startX+dotR*2+tg,cy);
+        ctx.fillText(lb,startX+checkSize+tg,cy);
       });
       ctx.restore();
     }
@@ -1063,7 +1119,46 @@ export class BeatVideoComposer extends HTMLElement {
         ctx.fillStyle=LIGHT;ctx.font=`400 14px ${SANS}`;ctx.letterSpacing="0px";ctx.fillText(lic.type==="stems"?"Pistas separadas en ZIP":"Audio de alta calidad",W/2+60,ly+20);
       });
     }
+
+    // --- Copy Description button ---
+    const copyBtnY=H-60;
+    const copyBtnW=280,copyBtnH=40,copyBtnX=W/2-copyBtnW/2;
+    const hover=this._copyBtnHover||false;
+    ctx.fillStyle=hover?ACCENT:"rgba(236,72,153,0.15)";
+    roundRectPath(ctx,copyBtnX,copyBtnY,copyBtnW,copyBtnH,8);ctx.fill();
+    ctx.strokeStyle=ACCENT;ctx.lineWidth=hover?2:1;roundRectPath(ctx,copyBtnX,copyBtnY,copyBtnW,copyBtnH,8);ctx.stroke();
+    ctx.fillStyle=hover?WHITE:ACCENT;ctx.font=`600 16px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(this._copyBtnState?"✅ Copiado!":"📋 Copiar descripción",W/2,copyBtnY+copyBtnH/2);
+
     ctx.restore();
+  }
+
+  _generateDescriptions(){
+    const b=this.beat;if(!b)return[];
+    const title=(b.title||"Beat").replace(/^💿\s*"/,"").replace(/^🐐\s*"/,"").replace(/^🐉\s*"/,"").replace(/".*$/,"").trim();
+    const genre=(b.genreName||b.genreSlug||"Beat").toUpperCase();
+    const bpm=b.bpm?`${b.bpm} BPM`:"—";
+    const key=b.musicalKey||"–";
+    const maker=(b.authors?.[0]||"El Búnker").split(" ")[0];
+    const price=b.priceArs||35000;
+    const priceFmt=new Intl.NumberFormat("es-AR").format(price);
+    const web=this.config.web||"elbunker.com.ar";
+    const keyEmoji={"A":"🅰️","A#":"🅰️","Bb":"🅱️","B":"🅱️","C":"🅲","C#":"🅲","Db":"🅳","D":"🅳","D#":"🅳","Eb":"🅴","E":"🅴","F":"🅵","F#":"🅵","Gb":"🅶","G":"🅶","G#":"🅶","Ab":"🅰️"}[key.replace(/m$/,"")]||"🎹";
+    const base=`${title} — ${genre} ${keyEmoji} ${key} · ${bpm}`;
+
+    const reasons=[
+      "Evitás problemas de copyright y strikes 🎯",
+      "Instrumentales que no se viralizan antes de tu release 🔒",
+      "Monetizás tu música sin reclamos de terceros 💰",
+      "Proyectos únicos con beats que no usan 1000 personas más ✨"
+    ];
+
+    return [
+      `${base}\n\nProducido por ${maker} 🎧\nLicencias comerciales desde $${priceFmt} ARS 📝\n\n${reasons[0]}\n${web}`,
+      `${base}\n\nBeatmaker: ${maker} 🎹\nLicencias desde $${priceFmt} ARS 💎\n\n${reasons[1]}\n${web}`,
+      `${base}\n\n${maker} en la producción 🔥\nComercial desde $${priceFmt} ARS 📄\n\n${reasons[2]}\n${web}`,
+      `${base}\n\nHecho por ${maker} 🎵\nLicencia WAV desde $${priceFmt} ARS ✅\n\n${reasons[3]}\n${web}`
+    ];
   }
 
   // Comment drawer
@@ -1150,7 +1245,46 @@ export class BeatVideoComposer extends HTMLElement {
         ctx.fillStyle=LIGHT;ctx.font=`400 14px ${SANS}`;ctx.letterSpacing="0px";ctx.fillText(lic.type==="stems"?"Pistas separadas en ZIP":"Audio de alta calidad",W/2+60,ly+20);
       });
     }
+
+    // --- Copy Description button ---
+    const copyBtnY=H-60;
+    const copyBtnW=280,copyBtnH=40,copyBtnX=W/2-copyBtnW/2;
+    const hover=this._copyBtnHover||false;
+    ctx.fillStyle=hover?ACCENT:"rgba(236,72,153,0.15)";
+    roundRectPath(ctx,copyBtnX,copyBtnY,copyBtnW,copyBtnH,8);ctx.fill();
+    ctx.strokeStyle=ACCENT;ctx.lineWidth=hover?2:1;roundRectPath(ctx,copyBtnX,copyBtnY,copyBtnW,copyBtnH,8);ctx.stroke();
+    ctx.fillStyle=hover?WHITE:ACCENT;ctx.font=`600 16px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(this._copyBtnState?"✅ Copiado!":"📋 Copiar descripción",W/2,copyBtnY+copyBtnH/2);
+
     ctx.restore();
+  }
+
+  _generateDescriptions(){
+    const b=this.beat;if(!b)return[];
+    const title=(b.title||"Beat").replace(/^💿\s*"/,"").replace(/^🐐\s*"/,"").replace(/^🐉\s*"/,"").replace(/".*$/,"").trim();
+    const genre=(b.genreName||b.genreSlug||"Beat").toUpperCase();
+    const bpm=b.bpm?`${b.bpm} BPM`:"—";
+    const key=b.musicalKey||"–";
+    const maker=(b.authors?.[0]||"El Búnker").split(" ")[0];
+    const price=b.priceArs||35000;
+    const priceFmt=new Intl.NumberFormat("es-AR").format(price);
+    const web=this.config.web||"elbunker.com.ar";
+    const keyEmoji={"A":"🅰️","A#":"🅰️","Bb":"🅱️","B":"🅱️","C":"🅲","C#":"🅲","Db":"🅳","D":"🅳","D#":"🅳","Eb":"🅴","E":"🅴","F":"🅵","F#":"🅵","Gb":"🅶","G":"🅶","G#":"🅶","Ab":"🅰️"}[key.replace(/m$/,"")]||"🎹";
+    const base=`${title} — ${genre} ${keyEmoji} ${key} · ${bpm}`;
+
+    const reasons=[
+      "Evitás problemas de copyright y strikes 🎯",
+      "Instrumentales que no se viralizan antes de tu release 🔒",
+      "Monetizás tu música sin reclamos de terceros 💰",
+      "Proyectos únicos con beats que no usan 1000 personas más ✨"
+    ];
+
+    return [
+      `${base}\n\nProducido por ${maker} 🎧\nLicencias comerciales desde $${priceFmt} ARS 📝\n\n${reasons[0]}\n${web}`,
+      `${base}\n\nBeatmaker: ${maker} 🎹\nLicencias desde $${priceFmt} ARS 💎\n\n${reasons[1]}\n${web}`,
+      `${base}\n\n${maker} en la producción 🔥\nComercial desde $${priceFmt} ARS 📄\n\n${reasons[2]}\n${web}`,
+      `${base}\n\nHecho por ${maker} 🎵\nLicencia WAV desde $${priceFmt} ARS ✅\n\n${reasons[3]}\n${web}`
+    ];
   }
 
   _drawGrain(t){const ctx=this.ctx,{W,H}=this.layout,i=Math.floor(t*8)%this._noise.length,tl=this._noise[i],pt=this._noisePatterns?.[i]??ctx.createPattern(tl,"repeat");if(!pt)return;const ox=(t*173)%tl.width,oy=(t*97)%tl.height;ctx.save();ctx.globalAlpha=0.035;ctx.translate(-ox,-oy);ctx.fillStyle=pt;ctx.fillRect(0,0,W+tl.width,H+tl.height);ctx.restore();}
@@ -1167,6 +1301,26 @@ export class BeatVideoComposer extends HTMLElement {
     // Right limit
     ctx.strokeStyle="rgba(255,255,255,0.15)";ctx.strokeRect(L.safe.right,L.safe.top,1,L.safe.bottom-L.safe.top);
     ctx.setLineDash([]);ctx.letterSpacing="0px";ctx.restore();
+  }
+
+  _drawTicker(t,fd){
+    const ctx=this.ctx,{W,H}=this.layout;
+    const text="¿Buscas beatmaker? Podemos hacer un beat personalizado para tu proyecto  •  ";
+    const fontSize=16;
+    ctx.font=`400 ${fontSize}px ${SANS}`;
+    const textW=measure(ctx,text);
+    const y=92;
+    const speed=30;
+    const totalW=textW*3;
+    const pos=(t*speed)%totalW;
+    ctx.save();
+    ctx.globalAlpha=fd*0.9;
+    ctx.fillStyle=WHITE;
+    // Draw 3 copies for seamless loop
+    for(let i=0;i<3;i++){
+      ctx.fillText(text,-pos+i*totalW,y);
+    }
+    ctx.restore();
   }
 
   _amplitude(){if(!this._analyser)return 0;this._analyser.getByteTimeDomainData(this._timeData);let s=0;for(const v of this._timeData){const n=(v-128)/128;s+=n*n;}const r=Math.sqrt(s/this._timeData.length),t=clamp(r*3.4,0,1);this._amp+=(t-this._amp)*0.35;return this._amp;}
