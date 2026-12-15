@@ -21,7 +21,11 @@ import { pipeline } from "node:stream/promises";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = resolve(__filename, "..");
-const ROOT = __dirname;
+// En Vercel el archivo se bundlea dentro de /var/task/api, así que la raíz real
+// del proyecto es el cwd (contiene los archivos estáticos trazados).
+const ROOT = existsSync(join(process.cwd(), "server-unified.mjs"))
+  ? process.cwd()
+  : __dirname;
 const OUTPUT_DIR = join(ROOT, "ig-beat-video", "output");
 const MAX_BODY_BYTES = 400 * 1024 * 1024;
 
@@ -1139,22 +1143,40 @@ async function handleMercadoPagoLogo(request, response, url) {
   }
 }
 
-await mkdir(join(ROOT, "ig-beat-video", "output"), { recursive: true });
-await mkdir(join(ROOT, "ig-story", "output"), { recursive: true });
-await mkdir(join(ROOT, "ig-carousel", "output"), { recursive: true });
+export { route };
 
-const port = Number(process.env.PORT || 8770);
+export async function createRequestHandler() {
+  try {
+    await mkdir(join(ROOT, "ig-beat-video", "output"), { recursive: true });
+    await mkdir(join(ROOT, "ig-story", "output"), { recursive: true });
+    await mkdir(join(ROOT, "ig-carousel", "output"), { recursive: true });
+  } catch {
+    // Sistema de archivos de solo lectura (Vercel): no hace falta guardar renders.
+  }
+  return (req, res) => {
+    route(req, res).catch(err => {
+      console.error("Server error:", err);
+      if (!res.headersSent) sendError(res, 500, "Error interno.");
+      else res.end();
+    });
+  };
+}
 
-createServer((req, res) => {
-  route(req, res).catch(err => {
-    console.error("Server error:", err);
-    if (!res.headersSent) sendError(res, 500, "Error interno.");
-    else res.end();
+const isVercel = Boolean(process.env.VERCEL);
+const isDirectRun =
+  !isVercel &&
+  process.argv[1] &&
+  resolve(process.argv[1]) === __filename;
+
+if (isDirectRun) {
+  const port = Number(process.env.PORT || 8770);
+  createRequestHandler().then(handler => {
+    createServer(handler).listen(port, "127.0.0.1", () => {
+      console.log(`El Búnker Tools → http://127.0.0.1:${port}`);
+      console.log(`  /         → Home (menú)`);
+      console.log(`  /video    → Crear Video (Reels)`);
+      console.log(`  /historia → Crear Historia (Stories)`);
+      console.log(`  /feed     → Crear Feed (Carousel)`);
+    });
   });
-}).listen(port, "127.0.0.1", () => {
-  console.log(`El Búnker Tools → http://127.0.0.1:${port}`);
-  console.log(`  /         → Home (menú)`);
-  console.log(`  /video    → Crear Video (Reels)`);
-  console.log(`  /historia → Crear Historia (Stories)`);
-  console.log(`  /feed     → Crear Feed (Carousel)`);
-});
+}

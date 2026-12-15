@@ -1,0 +1,13 @@
+{
+  "name": "bunker-ig-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Composer de Reels, Historias y Feed de Instagram para El Búnker",
+  "scripts": {
+    "start": "node server-unified.mjs"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
