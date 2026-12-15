@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IG Carousel Composer · El Búnker</title>
+  <style>
+    @font-face {
+      font-family: "VertigoFLF";
+      src: url("/ig-carousel/fonts/VertigoFLF-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "EastHallow";
+      src: url("/ig-carousel/fonts/easthallow.woff") format("woff");
+      font-display: swap;
+    }
+
+    :root {
+      --black: #090909;
+      --panel: #0d0d0f;
+      --panel-2: #121215;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.18);
+      --white: #fafafa;
+      --light: #a3a3a3;
+      --accent: #ec4899;
+      --ok: #34d399;
+      --error: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--black);
+      color: var(--white);
+      font-family: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+    }
+
+    body {
+      background:
+        radial-gradient(900px 500px at 80% -10%, rgba(236, 72, 153, 0.08), transparent 60%),
+        radial-gradient(700px 500px at 0% 100%, rgba(93, 63, 211, 0.07), transparent 60%),
+        var(--black);
+    }
+
+    a { color: inherit; }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 26px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(9, 9, 9, 0.78);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand strong {
+      font-family: "VertigoFLF", "Segoe UI", sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .brand span {
+      color: var(--light);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: var(--light);
+      font-size: 12px;
+    }
+
+    .top-right a {
+      text-decoration: none;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 7px 13px;
+      color: var(--white);
+      transition: border-color 0.18s ease;
+    }
+
+    .top-right a:hover {
+      border-color: var(--line-strong);
+    }
+
+    .menu-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      width: 40px;
+      height: 40px;
+      padding: 8px;
+      justify-content: center;
+      align-items: center;
+      background: transparent;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s;
+    }
+
+    .menu-btn:hover {
+      border-color: var(--line-strong);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .menu-btn span {
+      display: block;
+      width: 20px;
+      height: 2px;
+      background: var(--white);
+      border-radius: 2px;
+      transition: transform 0.2s, opacity 0.2s;
+    }
+
+    .menu-btn[aria-expanded="true"] span:nth-child(1) {
+      transform: translateY(7px) rotate(45deg);
+    }
+
+    .menu-btn[aria-expanded="true"] span:nth-child(2) {
+      opacity: 0;
+    }
+
+    .menu-btn[aria-expanded="true"] span:nth-child(3) {
+      transform: translateY(-7px) rotate(-45deg);
+    }
+
+    .menu-panel {
+      position: fixed;
+      top: 56px;
+      right: 12px;
+      z-index: 200;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 8px;
+      min-width: 200px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+      transform: translateX(120%);
+      opacity: 0;
+      visibility: hidden;
+      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s, visibility 0.2s;
+    }
+
+    .menu-panel.open {
+      transform: translateX(0);
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .menu-panel a {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      color: var(--white);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .menu-panel a:hover {
+      background: rgba(236, 72, 153, 0.12);
+      color: var(--accent);
+    }
+
+    .menu-panel a.active {
+      background: rgba(236, 72, 153, 0.18);
+      color: var(--accent);
+    }
+
+    .menu-panel a span {
+      flex: 1;
+    }
+
+    main {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: "VertigoFLF", "Segoe UI", sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    header p {
+      margin: 6px 0 0;
+      color: var(--light);
+      font-size: 12px;
+    }
+
+    code {
+      color: var(--white);
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 2px 6px;
+    }
+
+    details {
+      margin-top: 22px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+      padding: 12px 14px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--light);
+    }
+
+    summary::-webkit-details-marker { display: none; }
+    summary::before { content: '+'; color: var(--accent); font-size: 14px; }
+    details[open] > summary::before { content: '−'; }
+
+    pre {
+      white-space: pre-wrap;
+      overflow: auto;
+      font-size: 11px;
+      line-height: 1.55;
+      color: var(--light);
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .btn {
+      font: inherit;
+      border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      background: var(--panel-2);
+      color: var(--white);
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.1s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn:hover {
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+
+    .btn:active {
+      transform: scale(0.985);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn.primary {
+      background: var(--white);
+      border-color: var(--white);
+      color: var(--black);
+      font-weight: 700;
+    }
+
+    .btn.primary:hover {
+      filter: brightness(1.08);
+      color: var(--black);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong>El Búnker</strong>
+      <span>Tools</span>
+    </div>
+    <button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="menu-panel" id="menuPanel" role="menu">
+      <a href="/video">🎬 <span>Video</span></a>
+      <a href="/historia">📱 <span>Historia</span></a>
+      <a href="/feed" class="active">🖼️ <span>Feed</span></a>
+    </nav>
+  </header>
+
+  <main style="max-width: 1240px; margin: 0 auto; padding: 28px 20px 60px;">
+    <header>
+      <div>
+        <h1 style="font-family: 'VertigoFLF', 'Segoe UI', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: 0.02em;">IG CAROUSEL COMPOSER</h1>
+        <p>1080×1350 · 4:5 · guía del cuadrado central de miniatura · export PNG por slide</p>
+      </header>
+      <span><code>&lt;ig-carousel-composer&gt;</code></span>
+    </header>
+
+    <ig-carousel-composer id="composer"></ig-carousel-composer>
+
+    <details style="margin-top: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px 14px;">
+      <summary>Uso rápido</summary>
+      <pre>&lt;script type="module" src="/ig-carousel/ig-carousel.js"&gt;&lt;/script&gt;
+&lt;ig-carousel-composer id="composer"&gt;&lt;/ig-carousel-composer&gt;
+
+// Opcional:
+const el = document.querySelector('ig-carousel-composer');
+el.setConfig({
+  brand: 'El Búnker',
+  footer: '@elbunkerprod',
+  web: 'www.elbunker.com.ar',
+  slides: [
+    { title: '...', description: '...', image: './foto-1.jpg', style: 'impacto' },
+    { title: '...', description: '...', image: './foto-2.jpg', style: 'editorial' },
+  ],
+});
+await el.exportAll();</pre>
+    </details>
+  </main>
+
+  <script type="module" src="/ig-carousel/ig-carousel.js"></script>
+  <script>
+    const btn = document.getElementById('menuBtn');
+    const panel = document.getElementById('menuPanel');
+    btn?.addEventListener('click', () => {
+      const open = panel.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open);
+    });
+    document.addEventListener('click', e => {
+      if (!btn.contains(e.target) && !panel.contains(e.target)) {
+        panel.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  </script>
+  <script type="module" src="/ig-carousel/ig-carousel.js"></script>
+</body>
+</html>

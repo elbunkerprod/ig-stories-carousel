@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Beat Video Composer · El Búnker</title>
+  <style>
+    @font-face {
+      font-family: "VertigoFLF";
+      src: url("./fonts/VertigoFLF-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "EastHallow";
+      src: url("./fonts/easthallow.woff") format("woff");
+      font-display: swap;
+    }
+
+    :root {
+      --black: #090909;
+      --panel: #0d0d0f;
+      --panel-2: #121215;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.18);
+      --white: #fafafa;
+      --light: #a3a3a3;
+      --accent: #ec4899;
+      --ok: #34d399;
+      --error: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--black);
+      color: var(--white);
+      font-family: "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+    }
+
+    body {
+      background:
+        radial-gradient(900px 500px at 80% -10%, rgba(236, 72, 153, 0.08), transparent 60%),
+        radial-gradient(700px 500px at 0% 100%, rgba(93, 63, 211, 0.07), transparent 60%),
+        var(--black);
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 26px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(9, 9, 9, 0.78);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand strong {
+      font-family: "VertigoFLF", "Segoe UI", sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .brand span {
+      color: var(--light);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: var(--light);
+      font-size: 12px;
+    }
+
+    .top-right a {
+      text-decoration: none;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 7px 13px;
+      color: var(--white);
+      transition: border-color 0.18s ease;
+    }
+
+    .top-right a:hover {
+      border-color: var(--line-strong);
+    }
+
+    .menu-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      width: 40px;
+      height: 40px;
+      padding: 8px;
+      justify-content: center;
+      align-items: center;
+      background: transparent;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s;
+    }
+
+    .menu-btn:hover {
+      border-color: var(--line-strong);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .menu-btn span {
+      display: block;
+      width: 20px;
+      height: 2px;
+      background: var(--white);
+      border-radius: 2px;
+      transition: transform 0.2s, opacity 0.2s;
+    }
+
+    .menu-btn[aria-expanded="true"] span:nth-child(1) {
+      transform: translateY(7px) rotate(45deg);
+    }
+
+    .menu-btn[aria-expanded="true"] span:nth-child(2) {
+      opacity: 0;
+    }
+
+    .menu-btn[aria-expanded="true"] span:nth-child(3) {
+      transform: translateY(-7px) rotate(-45deg);
+    }
+
+    .menu-panel {
+      position: fixed;
+      top: 56px;
+      right: 12px;
+      z-index: 200;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 8px;
+      min-width: 200px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+      transform: translateX(120%);
+      opacity: 0;
+      visibility: hidden;
+      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s, visibility 0.2s;
+    }
+
+    .menu-panel.open {
+      transform: translateX(0);
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .menu-panel a {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      color: var(--white);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .menu-panel a:hover {
+      background: rgba(236, 72, 153, 0.12);
+      color: var(--accent);
+    }
+
+    .menu-panel a.active {
+      background: rgba(236, 72, 153, 0.18);
+      color: var(--accent);
+    }
+
+    .menu-panel a span {
+      flex: 1;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr) 340px;
+      gap: 18px;
+      align-items: start;
+      padding: 18px 22px 44px;
+      max-width: 1560px;
+      margin: 0 auto;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 22%), var(--panel);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 15px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--light);
+    }
+
+    .panel-head .count {
+      font-size: 11px;
+      color: var(--light);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .search {
+      padding: 12px 12px 6px;
+    }
+
+    .search input {
+      width: 100%;
+      min-height: 38px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: #08080a;
+      color: var(--white);
+      padding: 0 12px;
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .search input:focus {
+      border-color: rgba(236, 72, 153, 0.55);
+    }
+
+    .search-hint {
+      margin: 0 12px 10px;
+      color: var(--light);
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .beat-list {
+      max-height: calc(100vh - 250px);
+      overflow: auto;
+      padding: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: #2a2a2e transparent;
+    }
+
+    .beat-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      padding: 7px;
+      border-radius: 10px;
+      cursor: pointer;
+      font: inherit;
+      position: relative;
+    }
+
+    .beat-item:hover {
+      background: rgba(255, 255, 255, 0.035);
+    }
+
+    .beat-item.active {
+      background: rgba(236, 72, 153, 0.08);
+      border-color: rgba(236, 72, 153, 0.35);
+    }
+
+    .beat-item img {
+      width: 44px;
+      height: 44px;
+      flex: none;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #17171a;
+      border: 1px solid var(--line);
+    }
+
+    .beat-info {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .beat-title {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .beat-meta {
+      font-size: 10px;
+      color: var(--light);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .beat-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      font-size: 8px;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+    }
+
+    .empty {
+      color: var(--light);
+      font-size: 12px;
+      padding: 18px 12px;
+      text-align: center;
+    }
+
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .stage-frame {
+      width: min(370px, 100%);
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: #060607;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+    }
+
+    body[data-aspect="4:5"] .stage-frame {
+      width: min(440px, 100%);
+    }
+
+    .details-section {
+      margin-top: 18px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 22%), var(--panel);
+    }
+
+    .details-section fieldset {
+      border: 0;
+      margin: 0;
+      padding: 0;
+    }
+
+    .details-section legend {
+      padding: 0;
+      margin-bottom: 11px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--light);
+    }
+
+    .details-section .switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 0;
+      font-size: 12px;
+    }
+
+    .details-section .switch span {
+      color: var(--white);
+    }
+
+    .details-section .switch input {
+      appearance: none;
+      width: 34px;
+      height: 19px;
+      border-radius: 999px;
+      background: #242428;
+      border: 1px solid var(--line-strong);
+      position: relative;
+      cursor: pointer;
+      flex: none;
+      transition: background 0.18s ease;
+      margin: 0;
+    }
+
+    .details-section .switch input::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--light);
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+
+    .details-section .switch input:checked {
+      background: rgba(236, 72, 153, 0.35);
+      border-color: rgba(236, 72, 153, 0.7);
+    }
+
+    .details-section .switch input:checked::after {
+      transform: translateX(15px);
+      background: var(--white);
+    }
+
+    ig-beat-video {
+      width: 100%;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    button,
+    .download {
+      font: inherit;
+      border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      background: var(--panel-2);
+      color: var(--white);
+      padding: 10px 16px;
+      cursor: pointer;
+      transition:
+        border-color 0.18s ease,
+        background 0.18s ease,
+        transform 0.1s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    button:hover,
+    .download:hover {
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+
+    button:active,
+    .download:active {
+      transform: scale(0.985);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary,
+    .download {
+      background: var(--white);
+      border-color: var(--white);
+      color: var(--black);
+      font-weight: 700;
+    }
+
+    .record-progress {
+      width: min(420px, 100%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid rgba(236, 72, 153, 0.3);
+      border-radius: 10px;
+      background: rgba(236, 72, 153, 0.06);
+    }
+
+    .record-progress[hidden] {
+      display: none;
+    }
+
+    .record-track {
+      flex: 1;
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .record-bar {
+      height: 100%;
+      width: 100%;
+      transform-origin: left;
+      transform: scaleX(0);
+      background: var(--accent);
+      transition: transform 0.2s linear;
+    }
+
+    .record-label {
+      font-size: 11px;
+      color: var(--light);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .status {
+      width: min(460px, 100%);
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--light);
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 8px 12px;
+    }
+
+    .status:empty {
+      display: none;
+    }
+
+    .status[data-kind="ok"] {
+      color: var(--ok);
+      border-color: rgba(52, 211, 153, 0.22);
+      background: rgba(52, 211, 153, 0.05);
+    }
+
+    .status[data-kind="error"] {
+      color: var(--error);
+      border-color: rgba(248, 113, 113, 0.25);
+      background: rgba(248, 113, 113, 0.06);
+    }
+
+    .status[data-kind="rec"] {
+      color: #f9a8d4;
+      border-color: rgba(236, 72, 153, 0.3);
+      background: rgba(236, 72, 153, 0.07);
+    }
+
+    .result {
+      width: min(460px, 100%);
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: var(--panel);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .result[hidden] {
+      display: none;
+    }
+
+    .result-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .result code {
+      font-size: 10px;
+      color: var(--light);
+      background: #08080a;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 6px 8px;
+      max-width: 100%;
+      overflow-wrap: anywhere.
+    }
+
+    .result .warning {
+      margin: 0;
+      color: #fbbf24;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .result .download {
+      padding: 8px 14px;
+    }
+
+    .controls {
+      max-height: calc(100vh - 110px);
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #2a2a2e transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .controls > fieldset,
+    .controls > .beat-summary,
+    .controls > .note {
+      flex: none;
+    }
+
+    .controls > fieldset {
+      background: rgba(255, 255, 255, 0.015);
+      border-radius: 10px;
+      border: 1px solid var(--line);
+    }
+
+    .beat-summary {
+      padding: 14px 15px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .beat-summary h3 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      line-height: 1.3;
+      font-weight: 700;
+    }
+
+    .beat-summary p {
+      margin: 0;
+      color: var(--light);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .beat-summary a {
+      display: inline-block;
+      margin-top: 7px;
+      color: var(--light);
+      font-size: 10px;
+      text-decoration: none;
+      border-bottom: 1px solid var(--line-strong);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap.
+    }
+
+    fieldset {
+      border: 0;
+      margin: 0;
+      padding: 14px 15px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    fieldset:last-of-type {
+      border-bottom: 0;
+    }
+
+    fieldset + fieldset {
+      margin-top: 4px;
+    }
+
+    legend {
+      padding: 0;
+      margin-bottom: 14px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--light);
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 8px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 14px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    .field label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--light);
+    }
+
+    .field input,
+    .field select {
+      width: 100%;
+      min-height: 38px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: #08080a;
+      color: var(--white);
+      padding: 0 12px;
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .field input:focus,
+    .field select:focus {
+      border-color: rgba(236, 72, 153, 0.6);
+      background: #0a0a0d;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .chips button {
+      padding: 6px 12px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      border-radius: 999px;
+      color: var(--light);
+      background: #0a0a0c;
+      border: 1px solid var(--line);
+      transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .chips button:hover {
+      color: var(--white);
+      border-color: rgba(236, 72, 153, 0.5);
+      background: rgba(236, 72, 153, 0.08);
+    }
+
+    .switch {
+      display: flex.
+      align-items: center.
+      justify-content: space-between.
+      gap: 12px.
+      padding: 7px 0.
+      font-size: 12px.
+    }
+
+    .switch span {
+      color: var(--white).
+    }
+
+    .switch input {
+      appearance: none.
+      width: 34px.
+      height: 19px.
+      border-radius: 999px.
+      background: #242428.
+      border: 1px solid var(--line-strong).
+      position: relative.
+      cursor: pointer.
+      flex: none.
+      transition: background 0.18s ease.
+      margin: 0.
+    }
+
+    .switch input::after {
+      content: "".
+      position: absolute.
+      top: 2px.
+      left: 2px.
+      width: 13px.
+      height: 13px.
+      border-radius: 50%.
+      background: var(--light).
+      transition:
+        transform 0.18s ease,
+        background 0.18s ease.
+    }
+
+    .switch input:checked {
+      background: rgba(236, 72, 153, 0.35).
+      border-color: rgba(236, 72, 153, 0.7).
+    }
+
+    .switch input:checked::after {
+      transform: translateX(15px).
+      background: var(--white).
+    }
+
+    .note {
+      margin: 0;
+      padding: 12px 15px 15px;
+      font-size: 10px;
+      line-height: 1.55;
+      color: var(--light);
+      border-top: 1px solid var(--line);
+    }
+
+    .note strong {
+      color: var(--white);
+    }
+
+    .details-section {
+      margin-top: 18px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 22%), var(--panel);
+      overflow: hidden;
+    }
+
+    .top-right .dot {
+      width: 6px.
+      height: 6px.
+      border-radius: 50%.
+      background: var(--ok).
+      display: inline-block.
+      margin-right: 6px.
+    }
+
+    @media (max-width: 1180px) {
+      .app {
+        grid-template-columns: 260px minmax(0, 1fr).
+      }
+
+      .controls {
+        grid-column: 1 / -1.
+        display: grid.
+        grid-template-columns: repeat(2, minmax(0, 1fr)).
+        max-height: none.
+      }
+
+      .beat-summary {
+        grid-column: 1 / -1.
+      }
+    }
+
+    @media (max-width: 780px) {
+      .topbar {
+        padding: 14px 16px.
+      }
+
+      .brand span,
+      .top-right span {
+        display: none.
+      }
+
+      .app {
+        grid-template-columns: minmax(0, 1fr).
+        padding: 14px 12px 36px.
+      }
+
+      .stage {
+        order: -1.
+      }
+
+      .beat-list {
+        max-height: 260px.
+      }
+
+      .controls {
+        grid-template-columns: minmax(0, 1fr).
+      }
+
+      .stage-frame {
+        width: min(340px, 100%).
+      }
+    }
+  </style>
+</head>
+<body data-aspect="9:16">
+  <header class="topbar">
+    <div class="brand">
+      <strong>El Búnker</strong>
+      <span>Beat Video Composer</span>
+    </div>
+    <div class="top-right">
+      <span><span class="dot"></span><span id="siteLabel">elbunker.com.ar</span></span>
+      <a href="https://www.elbunker.com.ar" target="_blank" rel="noopener">
+        Abrir web
+      </a>
+    </div>
+    <button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="menu-panel" id="menuPanel" role="menu">
+      <a href="/video" class="active">🎬 <span>Video</span></a>
+      <a href="/historia">📱 <span>Historia</span></a>
+      <a href="/feed">🖼️ <span>Feed</span></a>
+    </nav>
+  </header>
+
+  <main class="app">
+    <aside class="panel">
+      <div class="panel-head">
+        <h2>Beats</h2>
+        <span class="count" id="beatCount"></span>
+      </div>
+      <div class="search">
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Buscar por título, género…"
+          autocomplete="off"
+        />
+      </div>
+      <p class="search-hint">
+        Enter sobre un slug (<code>mi-beat-type-beat</code>) lo abre directo.
+      </p>
+      <div class="beat-list" id="beatList"></div>
+    </aside>
+
+    <section class="stage">
+      <div class="stage-frame">
+        <ig-beat-video id="composer"></ig-beat-video>
+      </div>
+
+      <div class="record-progress" id="recordProgress" hidden>
+        <div class="record-track"><div class="record-bar" id="recordBar"></div></div>
+        <span class="record-label" id="recordLabel">0:00</span>
+      </div>
+
+      <div class="actions">
+        <button id="previewBtn" type="button">Ver preview</button>
+        <button id="recordBtn" type="button" class="primary">Renderizar MP4</button>
+        <button id="pngBtn" type="button">PNG del frame</button>
+        <button id="coverBtn" type="button">Portada 4:5</button>
+      </div>
+
+      <div class="status" id="status" hidden></div>
+
+      <div class="result" id="result" hidden></div>
+    </section>
+
+    <section class="details-section">
+      <fieldset>
+        <legend>Detalles</legend>
+        <label class="switch">
+          <span>Visualizador de audio (waveform)</span>
+          <input id="visualizerInput" type="checkbox" checked />
+        </label>
+        <label class="switch">
+          <span>Grano de película</span>
+          <input id="grainInput" type="checkbox" checked />
+        </label>
+        <label class="switch">
+          <span>Fade final</span>
+          <input id="fadeInput" type="checkbox" checked />
+        </label>
+        <label class="switch">
+          <span>Monitor de audio</span>
+          <input id="monitorInput" type="checkbox" checked />
+        </label>
+        <label class="switch">
+          <span>Guía de zonas seguras</span>
+          <input id="safeInput" type="checkbox" />
+        </label>
+        <label class="switch">
+          <span>Botón MercadoPago</span>
+          <input id="mercadoPagoInput" type="checkbox" checked />
+        </label>
+      </fieldset>
+    </section>
+
+    <aside class="panel controls">
+      <div class="beat-summary">
+        <h3 id="beatTitle">Elegí un beat</h3>
+        <p id="beatMeta">Los datos se leen de la web publicada.</p>
+        <a id="beatPage" href="#" target="_blank" rel="noopener">—</a>
+      </div>
+
+      <fieldset>
+        <legend>Video</legend>
+        <div class="field-row">
+          <div class="field">
+            <label for="aspectInput">Formato</label>
+            <select id="aspectInput">
+              <option value="9:16" selected>9:16 · Reel</option>
+              <option value="4:5">4:5 · Feed</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="durationInput">Duración <span id="durationLabel">0:25</span></label>
+            <select id="durationInput">
+              <option value="8">8 segundos</option>
+              <option value="10">10 segundos</option>
+              <option value="15">15 segundos</option>
+              <option value="20">20 segundos</option>
+              <option value="25" selected>25 segundos</option>
+              <option value="30">30 segundos</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="offsetInput">Desde el segundo <span id="offsetLabel">0:00</span></label>
+          <input id="offsetInput" type="number" min="0" step="1" value="0" />
+        </div>
+        <div class="chips">
+          <button type="button" data-offset="0">0:00</button>
+          <button type="button" data-offset="15">0:15</button>
+          <button type="button" data-offset="30">0:30</button>
+          <button type="button" data-offset="45">0:45</button>
+          <button type="button" data-offset="60">1:00</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Texto e Identidad</legend>
+        <div class="field">
+          <label for="titleInput">Título (opcional)</label>
+          <input id="titleInput" type="text" placeholder="Se usa el título del beat" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="bpmInput">BPM</label>
+            <input id="bpmInput" type="number" value="136" min="60" max="200" />
+          </div>
+          <div class="field">
+            <label for="brandInput">Marca</label>
+            <input id="brandInput" type="text" value="El Búnker" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="handleInput">Handle</label>
+            <input id="handleInput" type="text" value="@elbunkerprod" />
+          </div>
+          <div class="field">
+            <label for="webInput">Web</label>
+            <input id="webInput" type="text" value="www.elbunker.com.ar" />
+          </div>
+        </div>
+      </fieldset>
+
+      <p class="note">
+        El render es <strong>offline</strong>: dibuja y codifica frame por frame
+        con WebCodecs (H.264), así que no espera el tiempo real del video.
+        <strong>ffmpeg</strong> muxea el audio y deja el MP4 en
+        <code>output/</code>.
+      </p>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+  <script>
+    const btn = document.getElementById('menuBtn');
+    const panel = document.getElementById('menuPanel');
+    btn?.addEventListener('click', () => {
+      const open = panel.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open);
+    });
+    document.addEventListener('click', e => {
+      if (!btn.contains(e.target) && !panel.contains(e.target)) {
+        panel.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  </script>
+</body>
+</html>

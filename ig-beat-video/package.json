@@ -1,0 +1,14 @@
+{
+  "name": "ig-beat-video",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Compositor de videos verticales con la estética del detalle de beat de El Búnker",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check site-data.mjs && node --check ig-beat-video.js && node --check app.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}

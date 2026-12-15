@@ -1,0 +1,1160 @@
+/**
+ * Servidor unificado El Búnker - Video, Historias, Feed
+ * Puerto 8770
+ */
+
+import { createServer } from "node:http";
+import { createReadStream, existsSync } from "node:fs";
+import {
+  mkdir,
+  readFile,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { extname, join, normalize, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = resolve(__filename, "..");
+const ROOT = __dirname;
+const OUTPUT_DIR = join(ROOT, "ig-beat-video", "output");
+const MAX_BODY_BYTES = 400 * 1024 * 1024;
+
+try {
+  process.loadEnvFile(join(ROOT, ".env"));
+} catch {
+  // Sin .env se usan los valores por defecto.
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+};
+
+const PROJECTS = {
+  video: {
+    name: "Crear Video",
+    short: "Video",
+    icon: "🎬",
+    path: "ig-beat-video",
+    index: "index.html",
+    script: "app.js",
+    aspect: "9:16",
+    description: "Reels 9:16 · WebCodecs · MP4 offline",
+  },
+  historia: {
+    name: "Crear Historia",
+    short: "Historia",
+    icon: "📱",
+    path: "ig-story",
+    index: "index.html",
+    script: "ig-story.js",
+    aspect: "9:16",
+    description: "Stories 9:16 · PNG export",
+  },
+  feed: {
+    name: "Crear Feed",
+    short: "Feed",
+    icon: "🖼️",
+    path: "ig-carousel",
+    index: "index.html",
+    script: "ig-carousel.js",
+    aspect: "4:5",
+    description: "Carousel 4:5 · PNG por slide",
+  },
+};
+
+const DEFAULT_SITE = "https://www.elbunker.com.ar";
+const USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 60_000;
+
+const memoryCache = new Map();
+
+function siteBase() {
+  const raw =
+    process.env.BUNKER_SITE_URL ||
+    process.env.BUNKER_PUBLIC_BASE_URL ||
+    process.env.NEXT_PUBLIC_BASE_URL ||
+    DEFAULT_SITE;
+
+  const value = raw.trim().replace(/\/+$/, "");
+  return value || DEFAULT_SITE;
+}
+
+function cacheGet(key) {
+  const hit = memoryCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > 5 * 60 * 1000) {
+    memoryCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function cacheSet(key, value) {
+  memoryCache.set(key, { at: Date.now(), value });
+}
+
+async function fetchChecked(url, init = {}) {
+  const response = await fetch(url, {
+    ...init,
+    redirect: "follow",
+    signal: AbortSignal.timeout(60_000),
+    headers: {
+      "user-agent": USER_AGENT,
+      accept: "text/html,application/xhtml+xml",
+      "accept-language": "es-AR,es;q=0.9,en;q=0.8",
+      ...(init.headers ?? {}),
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`La web respondió ${response.status} para ${url}`);
+  }
+
+  return response;
+}
+
+function decodeFlightPayload(html) {
+  const chunks = [];
+  const pattern = /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g;
+
+  for (const match of html.matchAll(pattern)) {
+    try {
+      chunks.push(JSON.parse(match[1]));
+    } catch {
+      // Un chunk incompleto no invalida el resto del payload.
+    }
+  }
+
+  return chunks.join("");
+}
+
+function findObjectEnd(text, start) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+
+    if (char === '"') inString = true;
+    else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return index + 1;
+    }
+  }
+
+  return -1;
+}
+
+function tryParseBeatAt(text, start, id) {
+  const end = findObjectEnd(text, start);
+  if (end < 0 || end - start > 20_000) return null;
+
+  let parsed;
+  try {
+    parsed = JSON.parse(text.slice(start, end));
+  } catch {
+    return null;
+  }
+
+  if (parsed?.id !== id || !parsed.slug || typeof parsed.bpm !== "number") {
+    return null;
+  }
+
+  return parsed;
+}
+
+function extractBeatObjects(flight) {
+  const idPattern = /"id":"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
+  const found = new Map();
+
+  for (const match of flight.matchAll(idPattern)) {
+    const id = match[1];
+    const position = match.index ?? 0;
+    const windowStart = Math.max(0, position - 9000);
+
+    let start = flight.lastIndexOf("{", position);
+    let attempts = 0;
+
+    while (start >= Math.max(0, position - 9000) && attempts < 24) {
+      const beat = tryParseBeatAt(flight, start, id);
+      if (beat) {
+        const current = found.get(id);
+        const score = (candidate) =>
+          (Array.isArray(candidate.authors) ? 4 : 0) +
+          (Array.isArray(candidate.licenses) ? 4 : 0) +
+          ("description" in candidate ? 2 : 0) +
+          ("priceArs" in candidate ? 1 : 0);
+
+        if (!current || score(beat) > score(current)) found.set(id, beat);
+        break;
+      }
+
+      start = flight.lastIndexOf("{", start - 1);
+      attempts += 1;
+    }
+  }
+
+  return [...found.values()];
+}
+
+function normalizeDate(value) {
+  if (!value || typeof value !== "string") return null;
+  return value.startsWith("$D") ? value.slice(2) : value;
+}
+
+function normalizeBeat(raw) {
+  return {
+    id: raw.id,
+    title: raw.title ?? "Beat sin título",
+    slug: raw.slug ?? "",
+    genreSlug: raw.genreSlug ?? "",
+    genreName: raw.genreName ?? raw.genreSlug ?? "",
+    bpm: Number(raw.bpm) || 0,
+    musicalKey: raw.musicalKey ?? "",
+    coverPath: raw.coverPath ?? null,
+    priceArs: typeof raw.priceArs === "number" ? raw.priceArs : null,
+    licenseCount: Number(raw.licenseCount) || 0,
+    previewDurationSeconds: Number(raw.previewDurationSeconds) || null,
+    exclusiveAvailable: Boolean(raw.exclusiveAvailable),
+    publishedAt: normalizeDate(raw.publishedAt),
+    description: raw.description ?? null,
+    authors: Array.isArray(raw.authors) ? raw.authors.filter(Boolean) : [],
+    licenses: (Array.isArray(raw.licenses)
+      ? raw.licenses
+      : Array.isArray(raw.licenseOptions)
+        ? raw.licenseOptions
+        : []
+    )
+      .filter((license) => license && license.type)
+      .map((license) => ({
+        type: String(license.type),
+        priceArs: Number(license.priceArs) || 0,
+      })),
+  };
+}
+
+function sortByPublished(beats) {
+  return beats.sort((a, b) => {
+    const left = a.publishedAt ? Date.parse(a.publishedAt) : 0;
+    const right = b.publishedAt ? Date.parse(b.publishedAt) : 0;
+    return right - left;
+  });
+}
+
+async function listBeats(query = "") {
+  const cleanQuery = query.trim();
+  const cacheKey = `list:${cleanQuery.toLowerCase()}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) return cached;
+
+  const url = new URL(siteBase() + "/");
+  if (cleanQuery) url.searchParams.set("q", cleanQuery);
+
+  const response = await fetchChecked(url.toString());
+  const html = await response.text();
+  const flight = decodeFlightPayload(html);
+  const beats = sortByPublished(
+    extractBeatObjects(flight).map(normalizeBeat).filter((beat) => beat.slug),
+  );
+
+  const value = { beats, siteUrl: siteBase(), query: cleanQuery };
+  cacheSet(cacheKey, value);
+  return value;
+}
+
+async function getBeatBySlug(slug) {
+  const clean = String(slug ?? "").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,120}$/.test(clean)) {
+    const error = new Error("Slug inválido.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const cacheKey = `beat:${clean}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) return cached;
+
+  const response = await fetchChecked(
+    `${siteBase()}/beats/${encodeURIComponent(clean)}`,
+  );
+  const html = await response.text();
+  const flight = decodeFlightPayload(html);
+  const matches = extractBeatObjects(flight)
+    .map(normalizeBeat)
+    .filter((beat) => beat.slug === clean);
+
+  if (matches.length === 0) {
+    const error = new Error("El beat no existe o no está publicado.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const beat = matches.sort(
+    (a, b) =>
+      (b.licenses.length > 0 ? 1 : 0) - (a.licenses.length > 0 ? 1 : 0) ||
+      (b.authors.length > 0 ? 1 : 0) - (a.authors.length > 0 ? 1 : 0),
+  )[0];
+
+  if (beat.licenses.length === 0) {
+    try {
+      const catalog = await listBeats();
+      const summary = catalog.beats.find((item) => item.id === beat.id);
+      if (summary?.licenses?.length) beat.licenses = summary.licenses;
+    } catch {
+      // Sin licencias el video sigue siendo válido: se oculta ese bloque.
+    }
+  }
+
+  cacheSet(cacheKey, beat);
+  return beat;
+}
+
+function previewDuration(beat) {
+  if (beat.previewDurationSeconds && beat.previewDurationSeconds > 0) {
+    return beat.previewDurationSeconds;
+  }
+  return 180;
+}
+
+function coverProxyUrl(coverPath, { width = 1080, quality = 80 } = {}) {
+  if (!coverPath) return "/beat-placeholder.svg";
+  const params = new URLSearchParams({
+    src: coverPath,
+    w: String(width),
+    q: String(quality),
+  });
+  return `/api/cover?${params.toString()}`;
+}
+
+function audioProxyUrl(beat) {
+  return beat?.id ? `/api/audio?id=${encodeURIComponent(beat.id)}` : null;
+}
+
+function sendHtml(response, html) {
+  response.writeHead(200, {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store",
+    "access-control-allow-origin": "*",
+  });
+  response.end(html);
+}
+
+function sendJson(response, status, payload) {
+  const body = JSON.stringify(payload);
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(body),
+    "cache-control": "no-store",
+    "access-control-allow-origin": "*",
+  });
+  response.end(body);
+}
+
+function sendError(response, status, message) {
+  sendJson(response, status, { error: message });
+}
+
+function clampNumber(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function safeFilename(value, fallback = "beat") {
+  const clean = String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return clean || fallback;
+}
+
+function timestamp() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
+}
+
+async function readBody(request, limit = 400 * 1024 * 1024) {
+  const chunks = [];
+  let total = 0;
+
+  for await (const chunk of request) {
+    total += chunk.length;
+    if (total > limit) {
+      const error = new Error("La grabación supera el límite permitido.");
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+
+  return Buffer.concat(chunks);
+}
+
+async function serveStatic(request, response, targetPath) {
+  const cleanPath = normalize(targetPath).replace(/^(\.\.)?[/\\]+/, "");
+  const target = resolve(ROOT, cleanPath);
+
+  if (!target.startsWith(ROOT) || target.includes(`${sep}.env`)) {
+    return sendError(response, 403, "Acceso denegado.");
+  }
+
+  try {
+    const info = await stat(target);
+    if (!info.isFile()) return sendError(response, 404, "No encontrado.");
+
+    const type = MIME[extname(target).toLowerCase()] ?? "application/octet-stream";
+    const fileBuffer = await readFile(target);
+    response.writeHead(200, {
+      "content-type": type,
+      "content-length": fileBuffer.length,
+      "cache-control": /\.(html|js|mjs|css)$/i.test(target) ? "no-store" : "public, max-age=300",
+      "access-control-allow-origin": "*",
+    });
+    response.end(fileBuffer);
+  } catch (e) {
+    console.log(`[STATIC ERROR] ${e.message} for ${target}`);
+    sendError(response, 404, "No encontrado.");
+  }
+}
+
+function runFfmpegArgs(args, output) {
+  return new Promise((resolvePromise, reject) => {
+    const ffmpeg = process.env.FFMPEG_PATH || "ffmpeg";
+    const child = spawn(ffmpeg, args, { windowsHide: true });
+    let stderr = "";
+
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+      if (stderr.length > 8000) stderr = stderr.slice(-8000);
+    });
+
+    child.on("error", (error) => reject(error));
+    child.on("close", (code) => {
+      if (code === 0 && existsSync(output)) resolvePromise();
+      else reject(new Error(stderr.trim() || `ffmpeg terminó con código ${code}`));
+    });
+  });
+}
+
+function runFfmpeg(input, output) {
+  return runFfmpegArgs(
+    [
+      "-y",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      input,
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-crf",
+      "19",
+      "-pix_fmt",
+      "yuv420p",
+      "-r",
+      "30",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-movflags",
+      "+faststart",
+      "-shortest",
+      output,
+    ],
+    output,
+  );
+}
+
+/** Muxea H.264 Annex B + WAV sin reencodear el video (fallback si falla). */
+async function muxAnnexB(h264Path, wavPath, output, fps, duration) {
+  const input = [
+    "-y",
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-fflags",
+    "+genpts",
+    "-r",
+    String(fps),
+    "-f",
+    "h264",
+    "-i",
+    h264Path,
+    "-i",
+    wavPath,
+    "-map",
+    "0:v:0",
+    "-map",
+    "1:a:0",
+    "-movflags",
+    "+faststart",
+  ];
+  const trim = duration > 0 ? ["-t", Number(duration).toFixed(3)] : [];
+  const audio = ["-c:a", "aac", "-b:a", "192k"];
+
+  try {
+    await runFfmpegArgs(
+      [...input, "-c:v", "copy", ...audio, ...trim, output],
+      output,
+    );
+  } catch (copyError) {
+    await runFfmpegArgs(
+      [
+        ...input,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "19",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        String(fps),
+        ...audio,
+        ...trim,
+        output,
+      ],
+      output,
+    );
+  }
+}
+
+async function handleAudio(request, response, url) {
+  const id = url.searchParams.get("id");
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? "")) {
+    return sendError(response, 400, "Identificador de beat inválido.");
+  }
+
+  const headers = { "user-agent": "ig-beat-video/1.0" };
+  if (request.headers.range) headers.range = request.headers.range;
+
+  const controller = new AbortController();
+  const headerTimer = setTimeout(() => controller.abort(), 30_000);
+  const abort = () => {
+    if (!response.writableEnded) controller.abort();
+  };
+  response.on("close", abort);
+
+  try {
+    const upstream = await fetch(`${siteBase()}/api/beats/${id}/play`, {
+      headers,
+      signal: controller.signal,
+    });
+    clearTimeout(headerTimer);
+
+    if (!upstream.ok || !upstream.body) {
+      response.destroy();
+      return;
+    }
+
+    const outgoing = {
+      "content-type": upstream.headers.get("content-type") ?? "audio/mpeg",
+      "accept-ranges": "bytes",
+      "cache-control": "no-store",
+      "access-control-allow-origin": "*",
+    };
+
+    const contentLength = upstream.headers.get("content-length");
+    const contentRange = upstream.headers.get("content-range");
+    if (contentLength) outgoing["content-length"] = contentLength;
+    if (contentRange) outgoing["content-range"] = contentRange;
+
+    const stream = Readable.fromWeb(upstream.body);
+    stream.on("error", () => {
+      controller.abort();
+      response.destroy();
+    });
+    response.on("close", () => stream.destroy());
+
+    response.writeHead(upstream.status, outgoing);
+    stream.pipe(response);
+  } catch (error) {
+    clearTimeout(headerTimer);
+    if (!response.headersSent && !response.destroyed) {
+      sendError(response, 502, error.message ?? "No se pudo obtener el audio.");
+    } else {
+      response.destroy();
+    }
+  } finally {
+    response.off("close", abort);
+  }
+}
+
+async function handleRender(request, response, url) {
+  const slug = safeFilename(
+    request.headers["x-beat-slug"] ?? url.searchParams.get("slug"),
+  );
+
+  await mkdir(OUTPUT_DIR, { recursive: true });
+
+  let body;
+  try {
+    body = await readBody(request);
+  } catch (error) {
+    return sendError(response, error.statusCode ?? 400, error.message);
+  }
+
+  if (body.length === 0) {
+    return sendError(response, 400, "La grabación está vacía.");
+  }
+
+  const id = randomUUID();
+  const baseName = `beat-${slug}-${timestamp()}-${id.slice(0, 6)}`;
+  const webmPath = join(OUTPUT_DIR, `${baseName}.webm`);
+  const mp4Path = join(OUTPUT_DIR, `${baseName}.mp4`);
+
+  await writeFile(webmPath, body);
+
+  const wantsMp4 = (url.searchParams.get("format") ?? "mp4") !== "webm";
+  let outputPath = webmPath;
+  let format = "webm";
+  let warning = null;
+
+  if (wantsMp4) {
+    try {
+      await runFfmpeg(webmPath, mp4Path);
+      outputPath = mp4Path;
+      format = "mp4";
+      await unlink(webmPath).catch(() => {});
+    } catch (error) {
+      warning = `No se pudo convertir a MP4: ${error.message}`;
+    }
+  }
+
+  const info = await stat(outputPath);
+  const filename = outputPath.split(sep).pop();
+
+  sendJson(response, 200, {
+    ok: true,
+    format,
+    warning,
+    file: outputPath,
+    filename,
+    url: `/output/${encodeURIComponent(filename)}`,
+    size: info.size,
+  });
+}
+
+/**
+ * Render offline: el navegador manda H.264 Annex B + WAV en un solo cuerpo:
+ * una línea JSON con los tamaños y después los dos bloques binarios.
+ */
+async function handleRenderOffline(request, response, url) {
+  await mkdir(OUTPUT_DIR, { recursive: true });
+
+  let body;
+  try {
+    body = await readBody(request);
+  } catch (error) {
+    return sendError(response, error.statusCode ?? 400, error.message);
+  }
+
+  const newline = body.indexOf(0x0a);
+  if (newline < 1 || newline > 4096) {
+    return sendError(response, 400, "Cabecera del render inválida.");
+  }
+
+  let header;
+  try {
+    header = JSON.parse(body.subarray(0, newline).toString("utf8"));
+  } catch {
+    return sendError(response, 400, "Cabecera del render ilegible.");
+  }
+
+  const videoBytes = Number(header.video) || 0;
+  const audioBytes = Number(header.audio) || 0;
+  const fps = clampNumber(Number(header.fps) || 30, 10, 60);
+  const duration = clampNumber(Number(header.duration) || 0, 0, 3600);
+
+  if (
+    videoBytes <= 0 ||
+    audioBytes <= 0 ||
+    newline + 1 + videoBytes + audioBytes !== body.length
+  ) {
+    return sendError(response, 400, "El cuerpo no coincide con la cabecera.");
+  }
+
+  const slug = safeFilename(header.slug ?? url.searchParams.get("slug"));
+  const id = randomUUID();
+  const baseName = `beat-${slug}-${timestamp()}-${id.slice(0, 6)}`;
+  const h264Path = join(OUTPUT_DIR, `${baseName}.h264`);
+  const wavPath = join(OUTPUT_DIR, `${baseName}.wav`);
+  const mp4Path = join(OUTPUT_DIR, `${baseName}.mp4`);
+
+  await writeFile(h264Path, body.subarray(newline + 1, newline + 1 + videoBytes));
+  await writeFile(wavPath, body.subarray(newline + 1 + videoBytes));
+
+  const startedAt = Date.now();
+  let warning = null;
+
+  try {
+    await muxAnnexB(h264Path, wavPath, mp4Path, fps, duration);
+  } catch (error) {
+    await unlink(mp4Path).catch(() => {});
+    return sendError(response, 500, `No se pudo armar el MP4: ${error.message}`);
+  }
+
+  await Promise.all([
+    unlink(h264Path).catch(() => {}),
+    unlink(wavPath).catch(() => {}),
+  ]);
+
+  const info = await stat(mp4Path);
+  const filename = mp4Path.split(sep).pop();
+
+  sendJson(response, 200, {
+    ok: true,
+    format: "mp4",
+    warning,
+    file: mp4Path,
+    filename,
+    url: `/output/${encodeURIComponent(filename)}`,
+    size: info.size,
+    duration,
+    fps,
+    elapsedMs: Date.now() - startedAt,
+  });
+}
+
+/** Guarda un PNG (frame o portada) en output/ y devuelve el enlace local. */
+async function handleSaveImage(request, response, url) {
+  await mkdir(OUTPUT_DIR, { recursive: true });
+
+  let body;
+  try {
+    body = await readBody(request, 40 * 1024 * 1024);
+  } catch (error) {
+    return sendError(response, error.statusCode ?? 400, error.message);
+  }
+
+  if (body.length === 0) {
+    return sendError(response, 400, "La imagen está vacía.");
+  }
+
+  const slug = safeFilename(
+    request.headers["x-beat-slug"] ?? url.searchParams.get("slug"),
+  );
+  const aspect = safeFilename(url.searchParams.get("aspect") ?? "9x16", "9x16");
+  const id = randomUUID();
+  const baseName = `beat-${slug}-${aspect}-${timestamp()}-${id.slice(0, 6)}`;
+  const pngPath = join(OUTPUT_DIR, `${baseName}.png`);
+
+  await writeFile(pngPath, body);
+  const info = await stat(pngPath);
+  const filename = pngPath.split(sep).pop();
+
+  sendJson(response, 200, {
+    ok: true,
+    format: "png",
+    file: pngPath,
+    filename,
+    url: `/output/${encodeURIComponent(filename)}`,
+    size: info.size,
+  });
+}
+
+function buildNav(current) {
+  let items = "";
+  for (const [key, proj] of Object.entries(PROJECTS)) {
+    const active = key === current ? ' class="active"' : "";
+    items += `<a href="/${key}"${active}>${proj.icon} <span>${proj.short}</span></a>`;
+  }
+  return items;
+}
+
+function buildHomePage(navItems) {
+  return `<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>El Búnker Tools</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { --bg: #070707; --panel: #0d0d0f; --line: rgba(255,255,255,.08); --white: #fafafa; --light: #a3a3a3; --accent: #ec4899; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--white); font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px; }
+    body { background: radial-gradient(900px 500px at 80% -10%, rgba(236,72,153,.08), transparent 60%), radial-gradient(700px 500px at 0% 100%, rgba(93,63,211,.07), transparent 60%), var(--bg); }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 26px; border-bottom: 1px solid rgba(255,255,255,.08); background: rgba(9,9,9,.78); backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 20; }
+    .brand { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+    .brand strong { font-family: "VertigoFLF", "Segoe UI", sans-serif; font-size: 28px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+    .brand span { color: var(--light); font-size: 10px; font-weight: 600; letter-spacing: 0.26em; text-transform: uppercase; }
+    .top-right { display: flex; align-items: center; gap: 16px; color: var(--light); font-size: 12px; }
+    .top-right a { text-decoration: none; border: 1px solid rgba(255,255,255,.08); border-radius: 999px; padding: 7px 13px; color: var(--white); transition: border-color 0.18s ease; }
+    .top-right a:hover { border-color: rgba(255,255,255,.18); }
+    .menu-btn { display: flex; flex-direction: column; gap: 5px; width: 40px; height: 40px; padding: 8px; justify-content: center; align-items: center; background: transparent; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; cursor: pointer; transition: border-color .18s, background .18s; }
+    .menu-btn span { display: block; width: 20px; height: 2px; background: var(--white); border-radius: 2px; transition: transform .2s, opacity .2s; }
+    .menu-btn[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+    .menu-btn[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+    .menu-btn[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+    .menu-panel { position: fixed; top: 56px; right: 12px; z-index: 200; background: var(--panel); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 8px; min-width: 200px; box-shadow: 0 20px 60px rgba(0,0,0,.6); transform: translateX(120%); opacity: 0; visibility: hidden; transition: transform .25s cubic-bezier(.2,.8,.2,1), opacity .2s, visibility .2s; }
+    .menu-panel.open { transform: translateX(0); opacity: 1; visibility: visible; }
+    .menu-panel a { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 10px; color: var(--white); text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap; transition: background .15s, color .15s; }
+    .menu-panel a:hover { background: rgba(236,72,153,.12); color: var(--accent); }
+    .menu-panel a.active { background: rgba(236,72,153,.18); color: var(--accent); }
+    .menu-panel a span { flex: 1; }
+    main { max-width: 800px; margin: 60px auto; padding: 0 20px; text-align: center; }
+    .card { display: inline-block; width: 280px; margin: 20px; padding: 30px; border: 1px solid rgba(255,255,255,.08); border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.025), transparent 22%), #0d0d0f; text-align: left; vertical-align: top; }
+    .card h2 { margin: 0 0 8px; font-size: 18px; }
+    .card p { margin: 0 0 20px; color: #a3a3a3; font-size: 13px; line-height: 1.5; }
+    .card .btn { display: inline-block; padding: 10px 16px; border-radius: 9px; border: 1px solid rgba(255,255,255,.18); background: #fafafa; color: #090909; font-weight: 700; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><strong>El Búnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${buildNav(null)}</nav></header>
+  <main>
+    <h1 style="font-size:28px;margin:0 0 8px;">El Búnker Tools</h1>
+    <p style="color:var(--light);margin:0 0 40px;">Herramientas para crear contenido de Instagram: Reels, Stories y Feed posts.</p>
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">🎬</div><h2>Crear Video (Reels)</h2><p>Compositor estilo Instagram Reels 9:16. WebCodecs H.264 offline. Beat list, waveform, MP4 download.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/video">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📱</div><h2>Crear Historia (Stories)</h2><p>Generador de historias 9:16. Exporta PNG listo para subir. Texto, imagen, logo, CTA.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/historia">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">🖼️</div><h2>Crear Feed (Carousel)</h2><p>Carrusel 4:5 (1080×1350). Múltiples slides, estilos variados. Exporta PNG por slide.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/feed">Abrir</a></div>
+    </div>
+  </main>
+  <script>
+    const btn = document.getElementById('menuBtn'); const panel = document.getElementById('menuPanel');
+    btn?.addEventListener('click', () => { const open = panel.classList.toggle('open'); btn.setAttribute('aria-expanded', open); });
+    document.addEventListener('click', e => { if (!btn.contains(e.target) && !panel.contains(e.target)) { panel.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
+  </script>
+</body>
+</html>`;
+}
+
+async function serveProjectIndex(project, current) {
+  const indexPath = join(ROOT, project.path, project.index);
+  try {
+    let html = await readFile(indexPath, "utf-8");
+    // Fix relative import paths in the HTML before serving
+    // Replace relative module imports with absolute paths
+    html = html.replace(/src=["']\.\/([^"']+\.js)["']/g, `src="/${project.path}/$1"`);
+    html = html.replace(/import\s+["']\.\/([^"']+\.js)["']/g, `import "/${project.path}/$1"`);
+    html = html.replace(/from\s+["']\.\/([^"']+\.js)["']/g, `from "/${project.path}/$1"`);
+    // Inject custom element upgrade script after <body> tag
+    const upgradeScript = `
+      <script>
+        // Force upgrade custom elements (fix for elements created before module loaded)
+        function upgradeCustomElements() {
+          if (window.customElements && window.customElements.upgrade) {
+            document.querySelectorAll('ig-beat-video, ig-story-composer, ig-carousel-composer').forEach(el => {
+              try {
+                window.customElements.upgrade(el);
+                console.log('Upgraded:', el.tagName, el.id);
+              } catch (e) { console.warn('Upgrade failed for', el, e); }
+            });
+          }
+        }
+        upgradeCustomElements();
+        setTimeout(upgradeCustomElements, 100);
+        setTimeout(upgradeCustomElements, 500);
+        setTimeout(upgradeCustomElements, 1000);
+        setTimeout(upgradeCustomElements, 2000);
+        document.querySelectorAll('script[type="module"]').forEach(script => {
+          script.addEventListener('load', () => { console.log('Module loaded:', script.src); upgradeCustomElements(); });
+          script.addEventListener('error', e => console.error('Module error:', e));
+        });
+        if (window.customElements && window.customElements.whenDefined) {
+          ['ig-beat-video', 'ig-story-composer', 'ig-carousel-composer'].forEach(tag => {
+            customElements.whenDefined(tag).then(() => {
+              console.log('Custom element defined:', tag);
+              upgradeCustomElements();
+              const oldComposer = document.getElementById('composer');
+              if (oldComposer && !oldComposer.shadowRoot) {
+                const newComposer = document.createElement(oldComposer.tagName.toLowerCase());
+                newComposer.id = 'composer';
+                oldComposer.replaceWith(newComposer);
+                console.log('Replaced composer with fresh instance');
+              }
+            }).catch(() => {});
+          });
+        }
+      </script>
+    `;
+    // Insert after <body> tag
+    return html.replace(/<body[^>]*>/, (match) => match + "\n" + upgradeScript);
+  } catch (e) {
+    return `<html><body>Error loading project: ${e.message}</body></html>`;
+  }
+}
+
+async function route(request, response) {
+  const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+  const pathname = decodeURIComponent(url.pathname);
+
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET,POST,OPTIONS",
+      "access-control-allow-headers": "content-type",
+    });
+    return response.end();
+  }
+
+  // Main page with nav
+  if (pathname === "/" || pathname === "/index.html") {
+    return sendHtml(response, buildHomePage(buildNav(null)));
+  }
+
+  // Project routes
+  for (const [key, proj] of Object.entries(PROJECTS)) {
+    if (pathname === `/${key}` || pathname === `/${key}/`) {
+      const html = await serveProjectIndex(proj, key);
+      return sendHtml(response, html);
+    }
+    // Serve project static files
+    if (pathname.startsWith(`/${proj.path}/`)) {
+      const filePath = pathname.slice(1);
+      console.log(`[STATIC] Serving: ${filePath}`);
+      return serveStatic(request, response, filePath);
+    }
+    // Serve project script files (e.g., /app.js, /ig-carousel.js)
+    if (proj.script && pathname === `/${proj.script}`) {
+      const filePath = join(proj.path, proj.script);
+      console.log(`[STATIC] Serving script: ${filePath}`);
+      return serveStatic(request, response, filePath);
+    }
+  }
+
+  // Legacy /ig-beat-video routes (redirect)
+  if (pathname.startsWith("/ig-beat-video/")) {
+    console.log(`[LEGACY] Serving: ${pathname.slice(1)}`);
+    return serveStatic(request, response, pathname.slice(1));
+  }
+  if (pathname.startsWith("/ig-story/")) {
+    console.log(`[LEGACY] Serving: ${pathname.slice(1)}`);
+    return serveStatic(request, response, pathname.slice(1));
+  }
+  if (pathname.startsWith("/ig-carousel/")) {
+    console.log(`[LEGACY] Serving: ${pathname.slice(1)}`);
+    return serveStatic(request, response, pathname.slice(1));
+  }
+
+  // API routes
+  if (pathname === "/api/config") {
+    return sendJson(response, 200, {
+      siteUrl: siteBase(),
+      brand: process.env.BUNKER_BRAND || "El Búnker",
+      handle: process.env.BUNKER_HANDLE || "@elbunkerprod",
+      web: process.env.BUNKER_WEB || "www.elbunker.com.ar",
+    });
+  }
+
+  if (pathname === "/api/beats" && request.method === "GET") {
+    try {
+      const result = await listBeats(url.searchParams.get("q") ?? "");
+      return sendJson(response, 200, result);
+    } catch (error) {
+      return sendError(response, 502, error.message ?? "No se pudo leer el catálogo.");
+    }
+  }
+
+  if (pathname === "/api/beat" && request.method === "GET") {
+    try {
+      const beat = await getBeatBySlug(url.searchParams.get("slug") ?? "");
+      const beatId = beat.id;
+      const beatSlug = beat.slug;
+      return sendJson(response, 200, {
+        ...beat,
+        previewDurationSeconds: previewDuration(beat),
+        coverUrl: coverProxyUrl(beat.coverPath, { width: 1080, quality: 80 }),
+        audioUrl: beatId ? `/api/audio?id=${encodeURIComponent(beatId)}` : null,
+        pageUrl: `${siteBase()}/beats/${beatSlug}`,
+      });
+    } catch (error) {
+      return sendError(response, error.statusCode ?? 502, error.message);
+    }
+  }
+
+  if (pathname === "/api/cover" && request.method === "GET") {
+    return handleCover(request, response, url);
+  }
+
+  if (pathname === "/api/audio" && request.method === "GET") {
+    return handleAudio(request, response, url);
+  }
+
+  if (pathname === "/api/mercadopago-logo" && request.method === "GET") {
+    return handleMercadoPagoLogo(request, response, url);
+  }
+
+  if (pathname === "/api/render-offline" && request.method === "POST") {
+    return handleRenderOffline(request, response, url);
+  }
+
+  if (pathname === "/api/render" && request.method === "POST") {
+    return handleRender(request, response, url);
+  }
+
+  if (pathname === "/api/save-image" && request.method === "POST") {
+    return handleSaveImage(request, response, url);
+  }
+
+  // 404
+  sendError(response, 404, "No encontrado.");
+}
+
+// --- Cover/image proxy constants ---
+const ALLOWED_IMAGE_WIDTHS = new Set([
+  16, 32, 48, 64, 96, 128, 192, 256, 320, 384, 480, 640, 750, 828, 960, 1080,
+  1200, 1280, 1600, 1920,
+]);
+const ALLOWED_IMAGE_QUALITIES = new Set([40, 45, 55, 70, 75, 80]);
+
+/** @type {Map<string, { type: string, buffer: Buffer, at: number }>} */
+const coverCache = new Map();
+const COVER_CACHE_MAX_BYTES = 80 * 1024 * 1024;
+
+async function fetchCoverBuffer(src, width, quality) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+
+  try {
+    const response = await fetch(src, {
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        referer: siteBase(),
+      },
+    });
+
+    if (!response.ok || !response.body) {
+      throw new Error(`No se pudo descargar la imagen (${response.status})`);
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    // Sharp would be ideal for resize, but we'll just return original for now
+    // TODO: Add sharp for proper resize
+    return { buffer, type: "image/webp" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function pruneCoverCache() {
+  if (coverCache.size === 0) return;
+  let total = 0;
+  for (const entry of coverCache.values()) total += entry.buffer.length;
+  if (total <= COVER_CACHE_MAX_BYTES) return;
+
+  const entries = [...coverCache.entries()].sort((a, b) => a[1].at - b[1].at);
+  for (const [key, entry] of entries) {
+    coverCache.delete(key);
+    total -= entry.buffer.length;
+    if (total <= COVER_CACHE_MAX_BYTES * 0.8) break;
+  }
+}
+
+async function handleCover(request, response, url) {
+  const src = url.searchParams.get("src");
+  const width = Number(url.searchParams.get("w") ?? 1080);
+  const quality = Number(url.searchParams.get("q") ?? 80);
+
+  if (!src) return sendError(response, 400, "Falta el parámetro src.");
+
+  const safeWidth = ALLOWED_IMAGE_WIDTHS.has(width) ? width : 1080;
+  const safeQuality = ALLOWED_IMAGE_QUALITIES.has(quality) ? quality : 80;
+  const cacheKey = `${safeWidth}:${safeQuality}:${src}`;
+
+  const cached = coverCache.get(cacheKey);
+  if (cached) {
+    response.writeHead(200, {
+      "content-type": cached.type,
+      "content-length": cached.buffer.length,
+      "cache-control": "public, max-age=86400",
+      "access-control-allow-origin": "*",
+    });
+    response.end(cached.buffer);
+    return;
+  }
+
+  try {
+    const { buffer, type } = await fetchCoverBuffer(src, safeWidth, safeQuality);
+    coverCache.set(cacheKey, { buffer, type, at: Date.now() });
+    pruneCoverCache();
+
+    response.writeHead(200, {
+      "content-type": type,
+      "content-length": buffer.length,
+      "cache-control": "public, max-age=86400",
+      "access-control-allow-origin": "*",
+    });
+    response.end(buffer);
+  } catch (error) {
+    sendError(response, 502, error.message ?? "No se pudo obtener la portada.");
+  }
+}
+
+async function handleMercadoPagoLogo(request, response, url) {
+  const logoPath = join(ROOT, "ig-beat-video", "mp.webp");
+
+  try {
+    const info = await stat(logoPath);
+    if (!info.isFile()) return sendError(response, 404, "Logo MP no encontrado.");
+
+    const buffer = await readFile(logoPath);
+    response.writeHead(200, {
+      "content-type": "image/webp",
+      "content-length": buffer.length,
+      "cache-control": "public, max-age=86400",
+      "access-control-allow-origin": "*",
+    });
+    } catch (error) {
+    sendError(response, 502, error.message ?? "No se pudo leer el logo de MercadoPago.");
+  }
+}
+
+await mkdir(join(ROOT, "ig-beat-video", "output"), { recursive: true });
+await mkdir(join(ROOT, "ig-story", "output"), { recursive: true });
+await mkdir(join(ROOT, "ig-carousel", "output"), { recursive: true });
+
+const port = Number(process.env.PORT || 8770);
+
+createServer((req, res) => {
+  route(req, res).catch(err => {
+    console.error("Server error:", err);
+    if (!res.headersSent) sendError(res, 500, "Error interno.");
+    else res.end();
+  });
+}).listen(port, "127.0.0.1", () => {
+  console.log(`El Búnker Tools → http://127.0.0.1:${port}`);
+  console.log(`  /         → Home (menú)`);
+  console.log(`  /video    → Crear Video (Reels)`);
+  console.log(`  /historia → Crear Historia (Stories)`);
+  console.log(`  /feed     → Crear Feed (Carousel)`);
+});

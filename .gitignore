@@ -1,0 +1,27 @@
+# Dependencias
+node_modules/
+
+# Archivos generados
+output/
+**/output/
+*.log
+
+# Entorno
+.env
+.env.local
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Artefactos locales / no versionar
+*.zip
+*.rar
+*.tgz
+__pycache__/
+*.pyc
+test-captura.png
+aicarousels-instagram-reel-safe-zone-overlay.png
+
+# Proyecto Python aparte (no forma parte de esta app)
+article-engine/
