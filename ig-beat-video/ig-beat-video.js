@@ -11,6 +11,7 @@ const SANS =
   '"Segoe UI Variable Display", "Segoe UI", Inter, system-ui, -apple-system, Arial, sans-serif';
 const MONO = '"Cascadia Mono", Consolas, "Courier New", monospace';
 const BRAND_FONT = "VertigoFLF";
+const LINK_BLUE = "#5AA9FF";
 // mp.webp (550x550) tiene mucho relleno transparente alrededor del logo:
 // recortamos al contenido real (bounding box medido) para que se vea grande y nítido.
 const MP_LOGO_CROP = { sx: 6, sy: 206, sw: 538, sh: 138 };
@@ -74,8 +75,11 @@ const ASPECTS = {
     speedY: 960,
     playY: 1070,        // bajado para dar aire a la línea de BPM/key
     // Bio arriba (ocupa el lugar que tenía el botón MP) y MP debajo del corte 4:5
-    bioTop: 1340,
+    bioTop: 1400,
     bioSize: 20,
+    mpPointsTop: 1540,
+    mpPointSize: 20,
+    mpPointGap: 32,
     mpTop: 1690,
     mpBtnWidth: 720,
     mpBtnHeight: 100,
@@ -123,9 +127,12 @@ const ASPECTS = {
     speedX: 954,
     speedY: 700,
     playY: 780,
-    bioTop: 1040,
+    bioTop: 930,
     bioSize: 16,
-    mpTop: 1080,
+    mpPointsTop: 985,
+    mpPointSize: 17,
+    mpPointGap: 28,
+    mpTop: 1090,
     mpBtnWidth: 760,
     mpBtnHeight: 92,
     mpBtnRadius: 12,
@@ -775,12 +782,12 @@ export class BeatVideoComposer extends HTMLElement {
 
   _drawInfo(t,fd){
     const ctx=this.ctx,{W}=this.layout,L=this.layout,b=this.beat;const inf=this._measureInfo(b);let y=L.infoTop;
-    // Genre
-    const gn=this._appear(t,0.3);ctx.save();ctx.globalAlpha=gn.alpha*fd;ctx.translate(0,gn.offset);ctx.fillStyle=LIGHT;ctx.font=`600 ${L.genreSize}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";ctx.letterSpacing=`${L.genreTracking}px`;const gt=`${(b.genreName||b.genreSlug||"BEAT").toUpperCase()} · TYPE BEAT`;ctx.fillText(gt,W/2-L.genreTracking/2,y);ctx.letterSpacing="0px";ctx.restore();y+=L.genreSize+14;
     // Title
     const tt=this._appear(t,0.38);ctx.save();ctx.globalAlpha=tt.alpha*fd;ctx.translate(0,tt.offset);ctx.fillStyle=WHITE;ctx.font=`900 ${inf.title.size}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";inf.title.lines.forEach((ln,i)=>ctx.fillText(ln,W/2,y+i*inf.lineHeight));ctx.restore();y+=inf.titleHeight+16;
-    // Meta
-    const mp=this._appear(t,0.5);const parts=[b.bpm?`${b.bpm} BPM`:null,b.musicalKey||null].filter(Boolean);
+    // Meta: GÉNERO · BPM · KEY en un mismo renglón
+    const mp=this._appear(t,0.5);
+    const genre=(b.genreName||b.genreSlug||"").toUpperCase();
+    const parts=[genre||null,b.bpm?`${b.bpm} BPM`:null,b.musicalKey||null].filter(Boolean);
     if(parts.length){ctx.save();ctx.globalAlpha=mp.alpha*fd;ctx.translate(0,mp.offset);ctx.fillStyle=LIGHT;ctx.font=`400 ${L.metaSize}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";ctx.fillText(parts.join("  ·  "),W/2,y);ctx.restore();}
   }
 
@@ -812,11 +819,40 @@ export class BeatVideoComposer extends HTMLElement {
   _drawBioAndMP(t,fd){
     const ctx=this.ctx,{W}=this.layout,L=this.layout;const bp=this._appear(t,0.72);
     ctx.save();ctx.globalAlpha=bp.alpha*fd;ctx.translate(0,bp.offset);
-    ctx.fillStyle=LIGHT;ctx.font=`400 ${L.bioSize}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";
-    ctx.fillText("Beat completo en el link de la bio",W/2,L.bioTop);
-    ctx.fillStyle="rgba(163,163,163,0.7)";ctx.font=`400 ${Math.round(L.bioSize*0.85)}px ${SANS}`;
-    ctx.fillText("¿Necesitas un beat personalizado? Envíame un dm",W/2,L.bioTop+L.bioSize+8);
+    ctx.textAlign="center";ctx.textBaseline="top";
+    // Línea 1: invitación
+    ctx.fillStyle=LIGHT;ctx.font=`400 ${L.bioSize}px ${SANS}`;
+    ctx.fillText("Escuchá el beat completo en la página web",W/2,L.bioTop);
+    // Línea 2: link azul tipo hipervínculo
+    const link=String(this.config.web||"elbunker.com.ar").replace(/^https?:\/\//i,"").replace(/^www\./i,"").replace(/\/+$/,"");
+    const lsz=Math.round(L.bioSize*0.95);
+    ctx.font=`600 ${lsz}px ${SANS}`;
+    const lw=measure(ctx,link);
+    const ly=L.bioTop+L.bioSize+10;
+    ctx.fillStyle=LINK_BLUE;
+    ctx.fillText(link,W/2,ly);
+    ctx.strokeStyle="rgba(90,169,255,0.55)";ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(W/2-lw/2,ly+lsz*1.14);ctx.lineTo(W/2+lw/2,ly+lsz*1.14);ctx.stroke();
     ctx.restore();
+
+    // 3 puntos breves arriba del botón de pago
+    if(this.config.showMercadoPago!==false){
+      const pp=this._appear(t,0.76);ctx.save();ctx.globalAlpha=pp.alpha*fd;ctx.translate(0,pp.offset);
+      const labels=["Descarga inmediata","Licencia para uso comercial","Formato WAV"];
+      const ps=L.mpPointSize,pgap=L.mpPointGap;
+      ctx.font=`400 ${ps}px ${SANS}`;ctx.textAlign="left";ctx.textBaseline="middle";
+      const dotR=Math.max(2.5,ps*0.16),tg=ps*0.62;
+      const maxW=Math.max(...labels.map(lb=>measure(ctx,lb)));
+      const startX=W/2-(dotR*2+tg+maxW)/2;
+      labels.forEach((lb,i)=>{
+        const cy=L.mpPointsTop+i*pgap;
+        ctx.fillStyle=LINK_BLUE;
+        ctx.beginPath();ctx.arc(startX+dotR,cy,dotR,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="rgba(250,250,250,0.8)";
+        ctx.fillText(lb,startX+dotR*2+tg,cy);
+      });
+      ctx.restore();
+    }
 
     if(this.config.showMercadoPago!==false){
       const mp=this._appear(t,0.8);ctx.save();ctx.globalAlpha=mp.alpha*fd;ctx.translate(0,mp.offset);this._drawMPButton(W/2,L.mpTop);ctx.restore();
@@ -1006,7 +1042,7 @@ export class BeatVideoComposer extends HTMLElement {
     ctx.fillText(this.beat?.title||"Beat",W/2,150);
     // Genre/Type
     ctx.fillStyle=LIGHT;ctx.font=`600 18px ${SANS}`;ctx.textAlign="center";ctx.letterSpacing="5px";
-    const genreText=`${(this.beat?.genreName||this.beat?.genreSlug||"BEAT").toUpperCase()} · TYPE BEAT`;
+    const genreText=`${(this.beat?.genreName||this.beat?.genreSlug||"BEAT").toUpperCase()}`;
     ctx.fillText(genreText,W/2,190);
     ctx.letterSpacing="0px";
     // Meta
@@ -1093,7 +1129,7 @@ export class BeatVideoComposer extends HTMLElement {
     ctx.fillText(this.beat?.title||"Beat",W/2,150);
     // Genre/Type
     ctx.fillStyle=LIGHT;ctx.font=`600 18px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";ctx.letterSpacing="5px";
-    const genreText=`${(this.beat?.genreName||this.beat?.genreSlug||"BEAT").toUpperCase()} · TYPE BEAT`;
+    const genreText=`${(this.beat?.genreName||this.beat?.genreSlug||"BEAT").toUpperCase()}`;
     ctx.fillText(genreText,W/2,190);
     ctx.letterSpacing="0px";
     // Meta

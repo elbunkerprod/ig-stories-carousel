@@ -46,6 +46,7 @@ const MIME = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
+  ".ico": "image/x-icon",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".mp4": "video/mp4",
@@ -809,6 +810,7 @@ function buildHomePage(navItems) {
 <html lang="es-AR">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>El Búnker Tools</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
   <style>
     * { box-sizing: border-box; }
     :root { --bg: #070707; --panel: #0d0d0f; --line: rgba(255,255,255,.08); --white: #fafafa; --light: #a3a3a3; --accent: #ec4899; }
@@ -934,6 +936,11 @@ async function route(request, response) {
   // Main page with nav
   if (pathname === "/" || pathname === "/index.html") {
     return sendHtml(response, buildHomePage(buildNav(null)));
+  }
+
+  // Favicon (traído de elbunker.com.ar)
+  if (pathname === "/favicon.ico") {
+    return serveStatic(request, response, "favicon.ico");
   }
 
   // Project routes
