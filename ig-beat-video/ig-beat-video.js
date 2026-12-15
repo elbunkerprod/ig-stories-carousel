@@ -11,6 +11,10 @@ const SANS =
   '"Segoe UI Variable Display", "Segoe UI", Inter, system-ui, -apple-system, Arial, sans-serif';
 const MONO = '"Cascadia Mono", Consolas, "Courier New", monospace';
 const BRAND_FONT = "VertigoFLF";
+// mp.webp (550x550) tiene mucho relleno transparente alrededor del logo:
+// recortamos al contenido real (bounding box medido) para que se vea grande y nítido.
+const MP_LOGO_CROP = { sx: 6, sy: 206, sw: 538, sh: 138 };
+const MP_LOGO_AR = MP_LOGO_CROP.sw / MP_LOGO_CROP.sh;
 const ACCENT = "#ffffff";
 const ACCENT_GLOW = "#ffffff";
 const WHITE = "#fafafa";
@@ -47,7 +51,7 @@ const ASPECTS = {
     metaSize: 21,
     metaGap: 18,
     // Waveform y timeline
-    waveTop: 1180,
+    waveTop: 1162,
     waveHeight: 56,
     waveBars: 72,
     waveGap: 3,
@@ -77,7 +81,7 @@ const ASPECTS = {
     mpBtnHeight: 100,
     mpBtnRadius: 12,
     mpTextSize: 30,
-    mpLogoHeight: 110,
+    mpLogoHeight: 44,
     mpGap: 24,
     mpLockSize: 24,
     mpSafeGap: 30,
@@ -126,7 +130,7 @@ const ASPECTS = {
     mpBtnHeight: 92,
     mpBtnRadius: 12,
     mpTextSize: 28,
-    mpLogoHeight: 100,
+    mpLogoHeight: 40,
     mpGap: 24,
     mpLockSize: 22,
     mpSafeGap: 16,
@@ -245,7 +249,10 @@ export class BeatVideoComposer extends HTMLElement {
     this._rebuildLayout(); this._drawPoster(); this._resolveReady();
     this._bindPad();
     // Recursos opcionales en background: nunca bloquean la disponibilidad del beat.
-    this._loadImage("/api/mercadopago-logo",8000).then(l=>{this._mpLogo=l;if(this.ready)this._drawPoster();}).catch(()=>{});
+    // Fallback al archivo estático si el proxy falla o tarda demasiado
+    this._loadImage("/api/mercadopago-logo",5000)
+      .then(l=>l||this._loadImage("/ig-beat-video/mp.webp",5000))
+      .then(l=>{this._mpLogo=l;if(this.ready)this._drawPoster();}).catch(()=>{});
   }
 
   _drawPoster(){if(!this.ctx||!this.layout)return;this.draw(Math.min(1.5,this.config.duration),{progress:0,audioTime:0,duration:this.config.duration,amp:0,preview:true});}
@@ -838,7 +845,7 @@ export class BeatVideoComposer extends HTMLElement {
 
     const lh=L.mpLogoHeight;
     const gap=L.mpGap;
-    const rowW=tw+gap+lh*1.45;
+    const rowW=tw+gap+lh*MP_LOGO_AR;
     const rowX=cx-rowW/2;
     const rowY=y+h/2;
 
@@ -853,13 +860,10 @@ export class BeatVideoComposer extends HTMLElement {
     const lx=rowX+tw+gap;
     const ly=rowY-lh/2;
     if(this._mpLogo && this._mpLogo.complete && this._mpLogo.naturalWidth>0){
-      const natW=this._mpLogo.naturalWidth;
-      const natH=this._mpLogo.naturalHeight;
-      const logoAR=natW/natH;
-      const actualW=lh*logoAR;
+      const actualW=lh*MP_LOGO_AR;
       ctx.save();
       ctx.globalCompositeOperation="source-over";
-      ctx.drawImage(this._mpLogo,lx,ly,actualW,lh);
+      ctx.drawImage(this._mpLogo,MP_LOGO_CROP.sx,MP_LOGO_CROP.sy,MP_LOGO_CROP.sw,MP_LOGO_CROP.sh,lx,ly,actualW,lh);
       ctx.restore();
     }
 
@@ -874,33 +878,42 @@ export class BeatVideoComposer extends HTMLElement {
     const lockX=cx-lockGroupW/2;
     const lockY=safeY+ls/2;
 
-    // Candado dibujado (blanco para mejor legibilidad, centrado)
-    ctx.fillStyle=WHITE;
+    // Candado dibujado (contorno limpio: arco + cuerpo + ojo de cerradura)
+    ctx.save();
     ctx.strokeStyle=WHITE;
-    ctx.lineWidth=Math.max(2, ls*0.12);
+    ctx.fillStyle=WHITE;
+    ctx.lineWidth=Math.max(1.8, ls*0.11);
     ctx.lineCap="round";
     ctx.lineJoin="round";
     const lcx=lockX+ls/2;
     const lcy=lockY;
-    // Cuerpo del candado
+    const bodyW=ls*0.68;
+    const bodyH=ls*0.52;
+    const bodyTop=lcy-ls*0.06;
+    const shackleR=ls*0.24;
+    const shackleTop=bodyTop-shackleR*0.35;
+    // Arco superior (media luna)
     ctx.beginPath();
-    ctx.moveTo(lcx-ls*0.35, lcy+ls*0.25);
-    ctx.lineTo(lcx-ls*0.35, lcy-ls*0.15);
-    ctx.arcTo(lcx-ls*0.35, lcy-ls*0.4, lcx, lcy-ls*0.4, ls*0.25);
-    ctx.lineTo(lcx+ls*0.35, lcy-ls*0.4);
-    ctx.arcTo(lcx+ls*0.35, lcy-ls*0.4, lcx+ls*0.35, lcy-ls*0.15, ls*0.25);
-    ctx.lineTo(lcx+ls*0.35, lcy+ls*0.25);
-    ctx.closePath();
-    ctx.fill();
-    // Arco superior
-    ctx.beginPath();
-    ctx.arc(lcx, lcy-ls*0.15, ls*0.25, Math.PI, 0);
+    ctx.arc(lcx, shackleTop, shackleR, Math.PI, 0);
     ctx.stroke();
-    // Agujero de la llave
+    // Patas del arco hasta el cuerpo
+    ctx.beginPath();
+    ctx.moveTo(lcx-shackleR, shackleTop);
+    ctx.lineTo(lcx-shackleR, bodyTop);
+    ctx.moveTo(lcx+shackleR, shackleTop);
+    ctx.lineTo(lcx+shackleR, bodyTop);
+    ctx.stroke();
+    // Cuerpo redondeado
+    roundRectPath(ctx, lcx-bodyW/2, bodyTop, bodyW, bodyH, ls*0.12);
+    ctx.fill();
+    // Ojo de cerradura (círculo + ranura) en negro
     ctx.fillStyle=BLACK;
     ctx.beginPath();
-    ctx.arc(lcx, lcy+ls*0.05, ls*0.08, 0, Math.PI*2);
+    ctx.arc(lcx, bodyTop+bodyH*0.36, ls*0.055, 0, Math.PI*2);
     ctx.fill();
+    roundRectPath(ctx, lcx-ls*0.028, bodyTop+bodyH*0.38, ls*0.056, bodyH*0.26, ls*0.028);
+    ctx.fill();
+    ctx.restore();
 
     // Texto "Pago seguro" (blanco para legibilidad)
     ctx.fillStyle=WHITE;

@@ -868,6 +868,9 @@ async function serveProjectIndex(project, current) {
     html = html.replace(/src=["']\.\/([^"']+\.js)["']/g, `src="/${project.path}/$1"`);
     html = html.replace(/import\s+["']\.\/([^"']+\.js)["']/g, `import "/${project.path}/$1"`);
     html = html.replace(/from\s+["']\.\/([^"']+\.js)["']/g, `from "/${project.path}/$1"`);
+    // Fix relative font/image URLs inside CSS (url("./fonts/x.woff2")) so they work
+    // también cuando la página se sirve en /video y no bajo /ig-beat-video/
+    html = html.replace(/url\((\s*["']?)\.\/([^"')]+)(["']?\s*)\)/g, `url($1/${project.path}/$2$3)`);
     // Inject custom element upgrade script after <body> tag
     const upgradeScript = `
       <script>
@@ -1138,7 +1141,8 @@ async function handleMercadoPagoLogo(request, response, url) {
       "cache-control": "public, max-age=86400",
       "access-control-allow-origin": "*",
     });
-    } catch (error) {
+    response.end(buffer);
+  } catch (error) {
     sendError(response, 502, error.message ?? "No se pudo leer el logo de MercadoPago.");
   }
 }
