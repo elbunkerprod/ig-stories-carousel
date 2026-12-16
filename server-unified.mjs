@@ -1,5 +1,5 @@
-/**
- * Servidor unificado El Búnker - Video, Historias, Feed
+﻿/**
+ * Servidor unificado El BÃºnker - Video, Historias, Feed
  * Puerto 8770
  */
 
@@ -18,13 +18,12 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { Pool } from "pg";
 import { getBeats } from "./lib/b2.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = resolve(__filename, "..");
-// En Vercel el archivo se bundlea dentro de /var/task/api, así que la raíz real
-// del proyecto es el cwd (contiene los archivos estáticos trazados).
+// En Vercel el archivo se bundlea dentro de /var/task/api, asÃ­ que la raÃ­z real
+// del proyecto es el cwd (contiene los archivos estÃ¡ticos trazados).
 const ROOT = existsSync(join(process.cwd(), "server-unified.mjs"))
   ? process.cwd()
   : __dirname;
@@ -59,32 +58,32 @@ const PROJECTS = {
   video: {
     name: "Crear Video",
     short: "Video",
-    icon: "🎬",
+    icon: "ðŸŽ¬",
     path: "ig-beat-video",
     index: "index.html",
     script: "app.js",
     aspect: "9:16",
-    description: "Reels 9:16 · WebCodecs · MP4 offline",
+    description: "Reels 9:16 Â· WebCodecs Â· MP4 offline",
   },
   historia: {
     name: "Crear Historia",
     short: "Historia",
-    icon: "📱",
+    icon: "ðŸ“±",
     path: "ig-story",
     index: "index.html",
     script: "ig-story.js",
     aspect: "9:16",
-    description: "Stories 9:16 · PNG export",
+    description: "Stories 9:16 Â· PNG export",
   },
   feed: {
     name: "Crear Feed",
     short: "Feed",
-    icon: "🖼️",
+    icon: "ðŸ–¼ï¸",
     path: "ig-carousel",
     index: "index.html",
     script: "ig-carousel.js",
     aspect: "4:5",
-    description: "Carousel 4:5 · PNG por slide",
+    description: "Carousel 4:5 Â· PNG por slide",
   },
 };
 
@@ -93,115 +92,7 @@ const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const FETCH_TIMEOUT_MS = 60_000;
-
-const memoryCache = new Map();
-
-// pg pool for direct Neon queries (bypass scraping)
-let neonPool = null;
-function getNeonPool() {
-  if (!neonPool && process.env.BUNKER_DATABASE_URL) {
-    const connStr = process.env.BUNKER_DATABASE_URL;
-    console.log("[neon] Connection string:", connStr.replace(/:[^:@]+@/, ':****@'));
-    
-    // Remove search_path from connection string (Neon pooler doesn't support it)
-    const connStrForPool = connStr.replace(/[?&]options=[^&]*/, '');
-    
-    neonPool = new Pool({
-      connectionString: connStrForPool,
-      max: 3,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 5000,
-      ssl: { rejectUnauthorized: false },
-    });
-    
-    // Set search_path after each connection
-    neonPool.on('connect', async (client) => {
-      await client.query('SET search_path = bunker');
-    });
-  }
-  return neonPool;
-}
-
-// Query all published beats directly from Neon (same SQL as beats-page.ts)
-async function listAllBeatsFromNeon() {
-  const pool = getNeonPool();
-  if (!pool) throw new Error("BUNKER_DATABASE_URL not configured");
-
-  const query = `
-    SELECT
-      b.id, b.title, b.slug, b.genre_slug, b.bpm, b.musical_key,
-      b.cover_path, b.exclusive_available, b.published_at,
-      prices.min_price AS min_price_ars,
-      COALESCE(prices.license_count, 0)::int AS license_count,
-      prices.license_options,
-      preview.duration_seconds AS preview_duration_seconds
-    FROM bunker.beats b
-    LEFT JOIN LATERAL (
-      SELECT MIN(bl.price_ars) AS min_price,
-             COUNT(*)::int AS license_count,
-             COALESCE(
-               json_agg(
-                 json_build_object(
-                   'type', bl.license_type,
-                   'priceArs', bl.price_ars
-                 )
-               ) FILTER (WHERE bl.license_type IN ('wav', 'stems')),
-               '[]'::json
-             ) AS license_options
-      FROM bunker.beat_licenses bl
-      WHERE bl.beat_id = b.id
-        AND bl.is_active = true
-    ) prices ON true
-    LEFT JOIN LATERAL (
-      SELECT p.duration_seconds
-        FROM bunker.get_published_preview(b.id) p
-    ) preview ON true
-    WHERE b.status = 'published'
-    ORDER BY b.published_at DESC, b.id DESC
-  `;
-
-  const { rows } = await pool.query(query);
-
-  // genres map
-  const genresResult = await pool.query(`SELECT slug, name FROM bunker.genres`);
-  const genres = new Map(genresResult.rows.map((g) => [g.slug, g.name]));
-
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    slug: row.slug,
-    genreSlug: row.genre_slug,
-    genreName: genres.get(row.genre_slug) ?? row.genre_slug,
-    bpm: row.bpm,
-    musicalKey: row.musical_key,
-    coverPath: row.cover_path,
-    priceArs: row.min_price_ars == null ? null : Number(row.min_price_ars),
-    licenseCount: row.license_count,
-    licenseOptions: (row.license_options ?? []).map((opt) => ({
-      type: opt.type,
-      priceArs: Number(opt.priceArs),
-    })),
-    previewDurationSeconds: row.preview_duration_seconds == null ? null : Number(row.preview_duration_seconds),
-    exclusiveAvailable: row.exclusive_available,
-    publishedAt: row.published_at,
-    coverUrl: row.cover_path ? row.cover_path : null,
-    audioUrl: `/api/audio?id=${row.id}`,
-  }));
-}
-
-function siteBase() {
-  const raw =
-    process.env.BUNKER_SITE_URL ||
-    process.env.BUNKER_PUBLIC_BASE_URL ||
-    process.env.NEXT_PUBLIC_BASE_URL ||
-    DEFAULT_SITE;
-
-  const value = raw.trim().replace(/\/+$/, "");
-  return value || DEFAULT_SITE;
-}
-
-function cacheGet(key) {
+const FETCH_TIMEOUT_MS = 60_000;\n\nconst memoryCache = new Map();\n\nfunction cacheGet(key) {
   const hit = memoryCache.get(key);
   if (!hit) return null;
   if (Date.now() - hit.at > 5 * 60 * 1000) {
@@ -229,7 +120,7 @@ async function fetchChecked(url, init = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(`La web respondió ${response.status} para ${url}`);
+    throw new Error(`La web respondiÃ³ ${response.status} para ${url}`);
   }
 
   return response;
@@ -340,7 +231,7 @@ function normalizeDate(value) {
 function normalizeBeat(raw) {
   return {
     id: raw.id,
-    title: raw.title ?? "Beat sin título",
+    title: raw.title ?? "Beat sin tÃ­tulo",
     slug: raw.slug ?? "",
     genreSlug: raw.genreSlug ?? "",
     genreName: raw.genreName ?? raw.genreSlug ?? "",
@@ -385,7 +276,7 @@ async function listBeats(query = "") {
   // No query = get ALL beats from Neon directly (bypasses scraping + pagination)
   if (!cleanQuery) {
     try {
-      const beats = await listAllBeatsFromNeon();
+      
       const value = { beats, siteUrl: siteBase(), query: "" };
       cacheSet(cacheKey, value);
       return value;
@@ -423,7 +314,7 @@ async function listBeats(query = "") {
 async function getBeatBySlug(slug) {
   const clean = String(slug ?? "").trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9-]{0,120}$/.test(clean)) {
-    const error = new Error("Slug inválido.");
+    const error = new Error("Slug invÃ¡lido.");
     error.statusCode = 400;
     throw error;
   }
@@ -442,7 +333,7 @@ async function getBeatBySlug(slug) {
     .filter((beat) => beat.slug === clean);
 
   if (matches.length === 0) {
-    const error = new Error("El beat no existe o no está publicado.");
+    const error = new Error("El beat no existe o no estÃ¡ publicado.");
     error.statusCode = 404;
     throw error;
   }
@@ -459,7 +350,7 @@ async function getBeatBySlug(slug) {
       const summary = catalog.beats.find((item) => item.id === beat.id);
       if (summary?.licenses?.length) beat.licenses = summary.licenses;
     } catch {
-      // Sin licencias el video sigue siendo válido: se oculta ese bloque.
+      // Sin licencias el video sigue siendo vÃ¡lido: se oculta ese bloque.
     }
   }
 
@@ -540,7 +431,7 @@ async function readBody(request, limit = 400 * 1024 * 1024) {
   for await (const chunk of request) {
     total += chunk.length;
     if (total > limit) {
-      const error = new Error("La grabación supera el límite permitido.");
+      const error = new Error("La grabaciÃ³n supera el lÃ­mite permitido.");
       error.statusCode = 413;
       throw error;
     }
@@ -591,7 +482,7 @@ function runFfmpegArgs(args, output) {
     child.on("error", (error) => reject(error));
     child.on("close", (code) => {
       if (code === 0 && existsSync(output)) resolvePromise();
-      else reject(new Error(stderr.trim() || `ffmpeg terminó con código ${code}`));
+      else reject(new Error(stderr.trim() || `ffmpeg terminÃ³ con cÃ³digo ${code}`));
     });
   });
 }
@@ -687,7 +578,7 @@ async function handleAudio(request, response, url) {
   const id = url.searchParams.get("id");
 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? "")) {
-    return sendError(response, 400, "Identificador de beat inválido.");
+    return sendError(response, 400, "Identificador de beat invÃ¡lido.");
   }
 
   const headers = { "user-agent": "ig-beat-video/1.0" };
@@ -760,7 +651,7 @@ async function handleRender(request, response, url) {
   }
 
   if (body.length === 0) {
-    return sendError(response, 400, "La grabación está vacía.");
+    return sendError(response, 400, "La grabaciÃ³n estÃ¡ vacÃ­a.");
   }
 
   const id = randomUUID();
@@ -802,7 +693,7 @@ async function handleRender(request, response, url) {
 
 /**
  * Render offline: el navegador manda H.264 Annex B + WAV en un solo cuerpo:
- * una línea JSON con los tamaños y después los dos bloques binarios.
+ * una lÃ­nea JSON con los tamaÃ±os y despuÃ©s los dos bloques binarios.
  */
 async function handleRenderOffline(request, response, url) {
   await mkdir(OUTPUT_DIR, { recursive: true });
@@ -816,7 +707,7 @@ async function handleRenderOffline(request, response, url) {
 
   const newline = body.indexOf(0x0a);
   if (newline < 1 || newline > 4096) {
-    return sendError(response, 400, "Cabecera del render inválida.");
+    return sendError(response, 400, "Cabecera del render invÃ¡lida.");
   }
 
   let header;
@@ -893,7 +784,7 @@ async function handleSaveImage(request, response, url) {
   }
 
   if (body.length === 0) {
-    return sendError(response, 400, "La imagen está vacía.");
+    return sendError(response, 400, "La imagen estÃ¡ vacÃ­a.");
   }
 
   const slug = safeFilename(
@@ -931,7 +822,7 @@ function buildHomePage(navItems) {
   return `<!doctype html>
 <html lang="es-AR">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>El Búnker Tools</title>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>El BÃºnker Tools</title>
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <style>
     * { box-sizing: border-box; }
@@ -964,14 +855,14 @@ function buildHomePage(navItems) {
   </style>
 </head>
 <body>
-  <header class="topbar"><div class="brand"><strong>El Búnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${buildNav(null)}</nav></header>
+  <header class="topbar"><div class="brand"><strong>El BÃºnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" aria-label="MenÃº" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${buildNav(null)}</nav></header>
   <main>
-    <h1 style="font-size:28px;margin:0 0 8px;">El Búnker Tools</h1>
+    <h1 style="font-size:28px;margin:0 0 8px;">El BÃºnker Tools</h1>
     <p style="color:var(--light);margin:0 0 40px;">Herramientas para crear contenido de Instagram: Reels, Stories y Feed posts.</p>
     <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">
-      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">🎬</div><h2>Crear Video (Reels)</h2><p>Compositor estilo Instagram Reels 9:16. WebCodecs H.264 offline. Beat list, waveform, MP4 download.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/video">Abrir</a></div>
-      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📱</div><h2>Crear Historia (Stories)</h2><p>Generador de historias 9:16. Exporta PNG listo para subir. Texto, imagen, logo, CTA.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/historia">Abrir</a></div>
-      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">🖼️</div><h2>Crear Feed (Carousel)</h2><p>Carrusel 4:5 (1080×1350). Múltiples slides, estilos variados. Exporta PNG por slide.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/feed">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">ðŸŽ¬</div><h2>Crear Video (Reels)</h2><p>Compositor estilo Instagram Reels 9:16. WebCodecs H.264 offline. Beat list, waveform, MP4 download.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/video">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">ðŸ“±</div><h2>Crear Historia (Stories)</h2><p>Generador de historias 9:16. Exporta PNG listo para subir. Texto, imagen, logo, CTA.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/historia">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">ðŸ–¼ï¸</div><h2>Crear Feed (Carousel)</h2><p>Carrusel 4:5 (1080Ã—1350). MÃºltiples slides, estilos variados. Exporta PNG por slide.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/feed">Abrir</a></div>
     </div>
   </main>
   <script>
@@ -993,7 +884,7 @@ async function serveProjectIndex(project, current) {
     html = html.replace(/import\s+["']\.\/([^"']+\.js)["']/g, `import "/${project.path}/$1"`);
     html = html.replace(/from\s+["']\.\/([^"']+\.js)["']/g, `from "/${project.path}/$1"`);
     // Fix relative font/image URLs inside CSS (url("./fonts/x.woff2")) so they work
-    // también cuando la página se sirve en /video y no bajo /ig-beat-video/
+    // tambiÃ©n cuando la pÃ¡gina se sirve en /video y no bajo /ig-beat-video/
     html = html.replace(/url\((\s*["']?)\.\/([^"')]+)(["']?\s*)\)/g, `url($1/${project.path}/$2$3)`);
     // Inject custom element upgrade script after <body> tag
     const upgradeScript = `
@@ -1060,7 +951,7 @@ async function route(request, response) {
     return sendHtml(response, buildHomePage(buildNav(null)));
   }
 
-  // Favicon (traído de elbunker.com.ar)
+  // Favicon (traÃ­do de elbunker.com.ar)
   if (pathname === "/favicon.ico") {
     return serveStatic(request, response, "favicon.ico");
   }
@@ -1103,7 +994,7 @@ async function route(request, response) {
   if (pathname === "/api/config") {
     return sendJson(response, 200, {
       siteUrl: siteBase(),
-      brand: process.env.BUNKER_BRAND || "El Búnker",
+      brand: process.env.BUNKER_BRAND || "El BÃºnker",
       handle: process.env.BUNKER_HANDLE || "@elbunkerprod",
       web: process.env.BUNKER_WEB || "www.elbunker.com.ar",
     });
@@ -1114,7 +1005,7 @@ async function route(request, response) {
       const result = await listBeats(url.searchParams.get("q") ?? "");
       return sendJson(response, 200, result);
     } catch (error) {
-      return sendError(response, 502, error.message ?? "No se pudo leer el catálogo.");
+      return sendError(response, 502, error.message ?? "No se pudo leer el catÃ¡logo.");
     }
   }
 
@@ -1221,7 +1112,7 @@ async function handleCover(request, response, url) {
   const width = Number(url.searchParams.get("w") ?? 1080);
   const quality = Number(url.searchParams.get("q") ?? 80);
 
-  if (!src) return sendError(response, 400, "Falta el parámetro src.");
+  if (!src) return sendError(response, 400, "Falta el parÃ¡metro src.");
 
   const safeWidth = ALLOWED_IMAGE_WIDTHS.has(width) ? width : 1080;
   const safeQuality = ALLOWED_IMAGE_QUALITIES.has(quality) ? quality : 80;
@@ -1305,11 +1196,11 @@ if (isDirectRun) {
   const port = Number(process.env.PORT || 8770);
   createRequestHandler().then(handler => {
     createServer(handler).listen(port, "127.0.0.1", () => {
-      console.log(`El Búnker Tools → http://127.0.0.1:${port}`);
-      console.log(`  /         → Home (menú)`);
-      console.log(`  /video    → Crear Video (Reels)`);
-      console.log(`  /historia → Crear Historia (Stories)`);
-      console.log(`  /feed     → Crear Feed (Carousel)`);
+      console.log(`El BÃºnker Tools â†’ http://127.0.0.1:${port}`);
+      console.log(`  /         â†’ Home (menÃº)`);
+      console.log(`  /video    â†’ Crear Video (Reels)`);
+      console.log(`  /historia â†’ Crear Historia (Stories)`);
+      console.log(`  /feed     â†’ Crear Feed (Carousel)`);
     });
   });
 }

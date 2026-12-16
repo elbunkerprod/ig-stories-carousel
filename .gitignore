@@ -27,3 +27,4 @@ aicarousels-instagram-reel-safe-zone-overlay.png
 article-engine/
 
 .vercel
+.env*
