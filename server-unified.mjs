@@ -96,6 +96,17 @@ const FETCH_TIMEOUT_MS = 60_000;
 
 const memoryCache = new Map();
 
+function siteBase() {
+  const raw =
+    process.env.BUNKER_SITE_URL ||
+    process.env.BUNKER_PUBLIC_BASE_URL ||
+    process.env.NEXT_PUBLIC_BASE_URL ||
+    DEFAULT_SITE;
+
+  const value = raw.trim().replace(/\/+$/, "");
+  return value || DEFAULT_SITE;
+}
+
 function cacheGet(key) {
   const hit = memoryCache.get(key);
   if (!hit) return null;
