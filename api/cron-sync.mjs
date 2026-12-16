@@ -1,5 +1,5 @@
-import { putBeats } from "../../lib/b2.mjs";
-import { listBeats } from "../../server-unified.mjs";
+import { putBeats } from "../lib/b2.mjs";
+import { listBeats } from "../server-unified.mjs";
 
 export default async function handler(req, res) {
   if (req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`)
