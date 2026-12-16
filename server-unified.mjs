@@ -146,12 +146,13 @@ async function fetchChecked(url, init = {}) {
 let neonPool = null;
 function getNeonPool() {
   if (!neonPool && process.env.BUNKER_DATABASE_URL) {
+    const connStr = process.env.BUNKER_DATABASE_URL;
     neonPool = new Pool({
-      connectionString: process.env.BUNKER_DATABASE_URL,
+      connectionString: connStr,
       max: 3,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
-      ssl: { rejectUnauthorized: true },
+      ssl: { rejectUnauthorized: false }, // Neon requires SSL but we don't verify cert
     });
   }
   return neonPool;
