@@ -860,10 +860,10 @@ export class BeatVideoComposer extends HTMLElement {
     const iconX=bioX-measure(ctx,bioText)/2-iconSize-6;
     const iconY=L.bioTop+iconSize/2;
     ctx.save();
-    ctx.strokeStyle=LINK_BLUE;
+    ctx.strokeStyle=LIGHT;
     ctx.lineWidth=Math.max(1.5,iconSize*0.12);
     ctx.beginPath();ctx.arc(iconX,iconY,iconSize/2,0,Math.PI*2);ctx.stroke();
-    ctx.fillStyle=LINK_BLUE;
+    ctx.fillStyle=LIGHT;
     ctx.font=`600 ${iconSize*0.55}px ${SANS}`;
     ctx.textAlign="center";ctx.textBaseline="middle";
     ctx.fillText("i",iconX,iconY);
