@@ -2,7 +2,8 @@ import { putBeats } from "../lib/b2.mjs";
 import { listBeats } from "../server-unified.mjs";
 
 export default async function handler(req, res) {
-  if (req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`)
+  const auth = req.headers?.authorization || req.headers?.Authorization;
+  if (auth !== `Bearer ${process.env.CRON_SECRET}`)
     return res.status(401).end();
 
   try {
