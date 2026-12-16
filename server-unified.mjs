@@ -1165,7 +1165,7 @@ async function handleMercadoPagoLogo(request, response, url) {
   }
 }
 
-export { route };
+export { route, listBeats };
 
 export async function createRequestHandler() {
   try {
