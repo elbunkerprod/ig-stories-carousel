@@ -69,6 +69,7 @@
       position: sticky;
       top: 0;
       z-index: 20;
+      flex-wrap: wrap;
     }
 
     .brand {
@@ -878,6 +879,13 @@
       }
     }
 
+    @media (max-width: 1024px) {
+      .brand span,
+      .top-right span {
+        display: none;
+      }
+    }
+
     @media (max-width: 780px) {
       .topbar {
         padding: 14px 16px.
@@ -891,6 +899,7 @@
       .app {
         grid-template-columns: minmax(0, 1fr).
         padding: 14px 12px 36px.
+        gap: 12px.
       }
 
       .stage {
@@ -903,10 +912,128 @@
 
       .controls {
         grid-template-columns: minmax(0, 1fr).
+        max-height: none.
       }
 
       .stage-frame {
         width: min(340px, 100%).
+      }
+
+      .actions {
+        flex-direction: column.
+        align-items: stretch.
+        gap: 8px.
+      }
+
+      .actions button,
+      .actions .download {
+        width: 100%.
+        justify-content: center.
+      }
+
+      .details-section {
+        margin-top: 16px.
+        padding: 12px.
+      }
+
+      .details-section .switch {
+        padding: 10px 0.
+        font-size: 13px.
+      }
+
+      .status {
+        font-size: 11px.
+        padding: 6px 10px.
+      }
+
+      .panel-head h2 {
+        font-size: 10px.
+      }
+
+      .beat-summary h3 {
+        font-size: 14px.
+      }
+
+      .beat-summary p {
+        font-size: 12px.
+      }
+
+      .controls > fieldset {
+        padding: 12px 14px.
+      }
+
+      legend {
+        font-size: 10px.
+      }
+    }
+
+    @media (max-width: 420px) {
+      .topbar {
+        padding: 12px.
+        gap: 8px.
+        flex-wrap: wrap.
+      }
+
+      .brand strong {
+        font-size: 22px.
+      }
+
+      .menu-btn {
+        width: 36px.
+        height: 36px.
+      }
+
+      .top-right a {
+        padding: 5px 10px.
+        font-size: 11px.
+      }
+
+      .stage-frame {
+        width: 100%.
+      }
+
+      .details-section .switch {
+        flex-direction: column.
+        align-items: flex-start.
+        gap: 6px.
+        padding: 8px 0.
+      }
+
+      .details-section .switch input {
+        width: 100%.
+      }
+
+      .controls > fieldset {
+        padding: 10px 12px.
+      }
+
+      .beat-summary {
+        padding: 12px.
+      }
+
+      .panel {
+        padding: 0.
+      }
+
+      .panel-head {
+        padding: 12px.
+      }
+
+      .search {
+        padding: 10px.
+      }
+
+      .beat-list {
+        padding: 4px.
+      }
+
+      .beat-item {
+        padding: 6px.
+      }
+
+      .beat-item img {
+        width: 40px.
+        height: 40px.
       }
     }
   </style>
