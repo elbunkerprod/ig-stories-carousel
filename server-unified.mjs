@@ -92,7 +92,11 @@ const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const FETCH_TIMEOUT_MS = 60_000;\n\nconst memoryCache = new Map();\n\nfunction cacheGet(key) {
+const FETCH_TIMEOUT_MS = 60_000;
+
+const memoryCache = new Map();
+
+function cacheGet(key) {
   const hit = memoryCache.get(key);
   if (!hit) return null;
   if (Date.now() - hit.at > 5 * 60 * 1000) {
