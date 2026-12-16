@@ -5,10 +5,13 @@
     "api/index.mjs": {
       "memory": 1024,
       "maxDuration": 60,
-      "includeFiles": "{ig-beat-video,ig-story,ig-carousel,api}/**,favicon.ico"
+      "includeFiles": "{ig-beat-video,ig-story,ig-carousel,api,lib}/**,favicon.ico"
     }
   },
   "rewrites": [
     { "source": "/(.*)", "destination": "/api/index" }
+  ],
+  "crons": [
+    { "path": "/api/cron-sync", "schedule": "0 */6 * * *" }
   ]
 }

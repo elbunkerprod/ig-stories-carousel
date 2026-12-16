@@ -18,6 +18,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { getBeats } from "./lib/b2.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = resolve(__filename, "..");
@@ -282,6 +283,16 @@ async function listBeats(query = "") {
   const cacheKey = `list:${cleanQuery.toLowerCase()}`;
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
+
+  // Check B2 cache first (persistent across deploys, contains all beats)
+  if (!cleanQuery) {
+    const b2 = await getBeats();
+    if (b2?.beats?.length) {
+      const value = { beats: b2.beats, siteUrl: siteBase(), query: "" };
+      cacheSet(cacheKey, value);
+      return value;
+    }
+  }
 
   const url = new URL(siteBase() + "/");
   if (cleanQuery) url.searchParams.set("q", cleanQuery);
