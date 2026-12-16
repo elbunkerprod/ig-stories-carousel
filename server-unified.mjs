@@ -157,12 +157,20 @@ function getNeonPool() {
       pathname: parsed.pathname 
     });
     
+    // Remove search_path from connection string (Neon pooler doesn't support it)
+    const connStrForPool = connStr.replace(/[?&]options=[^&]*/, '');
+    
     neonPool = new Pool({
-      connectionString: process.env.BUNKER_DATABASE_URL,
+      connectionString: connStrForPool,
       max: 3,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
       ssl: { rejectUnauthorized: false },
+    });
+    
+    // Set search_path after each connection
+    neonPool.on('connect', async (client) => {
+      await client.query('SET search_path = bunker');
     });
   }
   return neonPool;
