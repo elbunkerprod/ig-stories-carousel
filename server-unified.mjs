@@ -288,19 +288,6 @@ async function listBeats(query = "") {
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
 
-  // No query = get ALL beats from Neon directly (bypasses scraping + pagination)
-  if (!cleanQuery) {
-    try {
-      
-      const value = { beats, siteUrl: siteBase(), query: "" };
-      cacheSet(cacheKey, value);
-      return value;
-    } catch (e) {
-      console.error("[listBeats] Neon query failed, falling back to scraping:", e);
-      // Fall through to scraping fallback
-    }
-  }
-
   // Check B2 cache first (persistent across deploys, contains all beats)
   if (!cleanQuery) {
     const b2 = await getBeats();
