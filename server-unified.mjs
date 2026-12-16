@@ -147,12 +147,22 @@ let neonPool = null;
 function getNeonPool() {
   if (!neonPool && process.env.BUNKER_DATABASE_URL) {
     const connStr = process.env.BUNKER_DATABASE_URL;
+    console.log("[neon] Connection string:", connStr.replace(/:[^:@]+@/, ':****@')); // log with masked password
+    
+    // Parse manually to ensure correct user/host
+    const parsed = new URL(process.env.BUNKER_DATABASE_URL);
+    console.log("[neon] Parsed:", { 
+      hostname: parsed.hostname, 
+      username: parsed.username,
+      pathname: parsed.pathname 
+    });
+    
     neonPool = new Pool({
-      connectionString: connStr,
+      connectionString: process.env.BUNKER_DATABASE_URL,
       max: 3,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
-      ssl: { rejectUnauthorized: false }, // Neon requires SSL but we don't verify cert
+      ssl: { rejectUnauthorized: false },
     });
   }
   return neonPool;
