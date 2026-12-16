@@ -18,6 +18,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { Pool } from "pg";
 import { getBeats } from "./lib/b2.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -95,6 +96,99 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 60_000;
 
 const memoryCache = new Map();
+
+// pg pool for direct Neon queries (bypass scraping)
+let neonPool = null;
+function getNeonPool() {
+  if (!neonPool && process.env.BUNKER_DATABASE_URL) {
+    const connStr = process.env.BUNKER_DATABASE_URL;
+    console.log("[neon] Connection string:", connStr.replace(/:[^:@]+@/, ':****@'));
+    
+    // Remove search_path from connection string (Neon pooler doesn't support it)
+    const connStrForPool = connStr.replace(/[?&]options=[^&]*/, '');
+    
+    neonPool = new Pool({
+      connectionString: connStrForPool,
+      max: 3,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+      ssl: { rejectUnauthorized: false },
+    });
+    
+    // Set search_path after each connection
+    neonPool.on('connect', async (client) => {
+      await client.query('SET search_path = bunker');
+    });
+  }
+  return neonPool;
+}
+
+// Query all published beats directly from Neon (same SQL as beats-page.ts)
+async function listAllBeatsFromNeon() {
+  const pool = getNeonPool();
+  if (!pool) throw new Error("BUNKER_DATABASE_URL not configured");
+
+  const query = `
+    SELECT
+      b.id, b.title, b.slug, b.genre_slug, b.bpm, b.musical_key,
+      b.cover_path, b.exclusive_available, b.published_at,
+      prices.min_price AS min_price_ars,
+      COALESCE(prices.license_count, 0)::int AS license_count,
+      prices.license_options,
+      preview.duration_seconds AS preview_duration_seconds
+    FROM bunker.beats b
+    LEFT JOIN LATERAL (
+      SELECT MIN(bl.price_ars) AS min_price,
+             COUNT(*)::int AS license_count,
+             COALESCE(
+               json_agg(
+                 json_build_object(
+                   'type', bl.license_type,
+                   'priceArs', bl.price_ars
+                 )
+               ) FILTER (WHERE bl.license_type IN ('wav', 'stems')),
+               '[]'::json
+             ) AS license_options
+      FROM bunker.beat_licenses bl
+      WHERE bl.beat_id = b.id
+        AND bl.is_active = true
+    ) prices ON true
+    LEFT JOIN LATERAL (
+      SELECT p.duration_seconds
+        FROM bunker.get_published_preview(b.id) p
+    ) preview ON true
+    WHERE b.status = 'published'
+    ORDER BY b.published_at DESC, b.id DESC
+  `;
+
+  const { rows } = await pool.query(query);
+
+  // genres map
+  const genresResult = await pool.query(`SELECT slug, name FROM bunker.genres`);
+  const genres = new Map(genresResult.rows.map((g) => [g.slug, g.name]));
+
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    slug: row.slug,
+    genreSlug: row.genre_slug,
+    genreName: genres.get(row.genre_slug) ?? row.genre_slug,
+    bpm: row.bpm,
+    musicalKey: row.musical_key,
+    coverPath: row.cover_path,
+    priceArs: row.min_price_ars == null ? null : Number(row.min_price_ars),
+    licenseCount: row.license_count,
+    licenseOptions: (row.license_options ?? []).map((opt) => ({
+      type: opt.type,
+      priceArs: Number(opt.priceArs),
+    })),
+    previewDurationSeconds: row.preview_duration_seconds == null ? null : Number(row.preview_duration_seconds),
+    exclusiveAvailable: row.exclusive_available,
+    publishedAt: row.published_at,
+    coverUrl: row.cover_path ? row.cover_path : null,
+    audioUrl: `/api/audio?id=${row.id}`,
+  }));
+}
 
 function siteBase() {
   const raw =
@@ -287,6 +381,19 @@ async function listBeats(query = "") {
   const cacheKey = `list:${cleanQuery.toLowerCase()}`;
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
+
+  // No query = get ALL beats from Neon directly (bypasses scraping + pagination)
+  if (!cleanQuery) {
+    try {
+      const beats = await listAllBeatsFromNeon();
+      const value = { beats, siteUrl: siteBase(), query: "" };
+      cacheSet(cacheKey, value);
+      return value;
+    } catch (e) {
+      console.error("[listBeats] Neon query failed, falling back to scraping:", e);
+      // Fall through to scraping fallback
+    }
+  }
 
   // Check B2 cache first (persistent across deploys, contains all beats)
   if (!cleanQuery) {
