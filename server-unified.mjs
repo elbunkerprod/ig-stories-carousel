@@ -44,21 +44,24 @@ async function handleServices(request, response, url) {
     const { neon } = await import("@neondatabase/serverless");
     const sql = neon(cfg.url);
     if (debug) {
-      const tables = await sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1`;
-      const columns = await sql`SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position`;
+      const schemas = await sql`SELECT schema_name FROM information_schema.schemata ORDER BY 1`;
+      const tables = await sql`SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('information_schema', 'pg_catalog') ORDER BY 1, 2`;
+      const columns = await sql`SELECT table_schema, table_name, column_name, data_type FROM information_schema.columns WHERE table_schema NOT IN ('information_schema', 'pg_catalog') ORDER BY table_schema, table_name, ordinal_position LIMIT 400`;
       return sendJson(response, 200, {
         debug: true,
-        tables: tables.map((t) => t.table_name),
+        schemas: schemas.map((s) => s.schema_name),
+        tables,
         columns,
       });
     }
-    // Descubrir tablas de servicios/packs/licencias y devolver filas crudas
-    const found = await sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND (table_name ILIKE '%servic%' OR table_name ILIKE '%plan%' OR table_name ILIKE '%product%' OR table_name ILIKE '%pack%' OR table_name ILIKE '%licen%' OR table_name ILIKE '%price%' OR table_name ILIKE '%precio%') ORDER BY 1`;
+    // Descubrir tablas de servicios/packs/licencias en cualquier schema y devolver filas crudas
+    const found = await sql`SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('information_schema', 'pg_catalog') AND (table_name ILIKE '%servic%' OR table_name ILIKE '%plan%' OR table_name ILIKE '%product%' OR table_name ILIKE '%pack%' OR table_name ILIKE '%licen%' OR table_name ILIKE '%price%' OR table_name ILIKE '%precio%') ORDER BY 1, 2`;
     const data = {};
     for (const t of found) {
+      const schema = String(t.table_schema).replace(/[^a-zA-Z0-9_]/g, "");
       const name = String(t.table_name).replace(/[^a-zA-Z0-9_]/g, "");
-      if (!name) continue;
-      data[name] = await sql.query(`SELECT * FROM "${name}" LIMIT 500`);
+      if (!schema || !name) continue;
+      data[`${schema}.${name}`] = await sql.query(`SELECT * FROM "${schema}"."${name}" LIMIT 500`);
     }
     return sendJson(response, 200, { source: "db", tables: data });
   } catch (error) {
