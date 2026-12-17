@@ -315,7 +315,40 @@ async function uploadRecording(result) {
   showResult(payload);
 }
 
-async function recordRealtime() {
+async function downloadWebMFallback(result) {
+  if (!result?.blob || result.blob.size < 1024) {
+    throw new Error("La grabación WebM quedó vacía o incompleta.");
+  }
+  if (typeof window.ysFixWebmDuration !== "function") {
+    throw new Error("No se pudo cargar el ajuste de duración del WebM.");
+  }
+
+  const durationMs = Math.round(Number(result.duration) * 1000);
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    throw new Error("No se pudo determinar la duración de la grabación.");
+  }
+  const fixedBlob = await new Promise((resolve, reject) => {
+    try {
+      window.ysFixWebmDuration(result.blob, durationMs, resolve, { logger: false });
+    } catch (error) {
+      reject(error);
+    }
+  });
+  const filename = `beat-${state.beat.slug}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.webm`;
+  const url = URL.createObjectURL(fixedBlob);
+  showResult({
+    format: "webm",
+    size: fixedBlob.size,
+    file: filename,
+    filename,
+    url,
+    warning: "Este navegador no permite codificar AAC. Se descargó WebM con audio y duración válida; para MP4 se necesita un navegador compatible con AAC.",
+  });
+  resultBox.querySelector("a.download")?.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+}
+
+async function recordRealtime({ asWebMFallback = false } = {}) {
   setStatus("Grabando en tiempo real…", "rec");
 
   const result = await composer.record({
@@ -325,11 +358,17 @@ async function recordRealtime() {
     },
   });
 
+  if (asWebMFallback) {
+    await downloadWebMFallback(result);
+    return;
+  }
+
   await uploadRecording(result);
 }
 
 async function renderVideo() {
   if (state.busy) return;
+  applyConfig({ draw: false });
 
   if (!state.beat) {
     setStatus("Elegí un beat antes de renderizar.", "error");
@@ -382,7 +421,17 @@ async function renderVideo() {
     await recordRealtime();
     setStatus("Video exportado (tiempo real).", "ok");
   } catch (error) {
-    setStatus(`No se pudo renderizar: ${error.message}`, "error");
+    if (error.message.includes("codificación AAC") && window.MediaRecorder) {
+      try {
+        setStatus("AAC no está disponible; grabando un WebM válido con audio…", "rec");
+        await recordRealtime({ asWebMFallback: true });
+        setStatus("Se descargó un WebM válido. Este navegador no puede exportar MP4 con AAC.", "ok");
+      } catch (fallbackError) {
+        setStatus(`No se pudo renderizar: ${fallbackError.message}`, "error");
+      }
+    } else {
+      setStatus(`No se pudo renderizar: ${error.message}`, "error");
+    }
   } finally {
     state.busy = false;
     recordBtn.disabled = false;
@@ -457,7 +506,9 @@ function bindEvents() {
     "webInput",
     "titleInput",
   ]) {
-    $(`#${id}`).addEventListener("input", () => applyConfig());
+    const control = $(`#${id}`);
+    const eventName = control instanceof HTMLSelectElement ? "change" : "input";
+    control.addEventListener(eventName, () => applyConfig());
   }
 
   for (const id of [
