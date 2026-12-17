@@ -5,7 +5,7 @@
     "api/index.mjs": {
       "memory": 1024,
       "maxDuration": 60,
-      "includeFiles": "{ig-beat-video,ig-story,ig-carousel,ig-calendar,api,lib,public}/**,favicon.ico"
+      "includeFiles": "{ig-beat-video,ig-story,ig-carousel,ig-calendar,api,lib,public,simulador-dist}/**,favicon.ico"
     }
   },
   "rewrites": [

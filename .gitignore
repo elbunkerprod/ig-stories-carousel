@@ -33,3 +33,6 @@ article-engine/
 tests/screenshots/
 playwright-report/
 test-results/
+
+# Fuente del simulador de Instagram (se versiona solo el build en simulador-dist/)
+simulador-src/

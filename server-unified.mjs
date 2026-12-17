@@ -219,6 +219,16 @@ const PROJECTS = {
   },
 };
 
+// Simulador de Instagram: build estático (Vite) commiteado en simulador-dist/.
+// No usa el mecanismo de PROJECTS porque es una SPA con assets relativos:
+// se sirve bajo /simulador/ con redirect desde /simulador.
+const SIMULADOR = {
+  name: "Simulador Instagram",
+  short: "Simulador",
+  icon: "📸",
+  description: "Previsualizá tu feed como en el perfil",
+};
+
 const DEFAULT_SITE = "https://www.elbunker.com.ar";
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -1155,6 +1165,8 @@ function buildNav(current) {
     const active = key === current ? ' class="active"' : "";
     items += `<a href="/${key}"${active}>${proj.icon} <span>${proj.short}</span></a>`;
   }
+  const activeSim = current === "simulador" ? ' class="active"' : "";
+  items += `<a href="/simulador"${activeSim}>${SIMULADOR.icon} <span>${SIMULADOR.short}</span></a>`;
   return items;
 }
 
@@ -1205,6 +1217,7 @@ function buildHomePage(navItems) {
     <p style="color:var(--light);margin:0 0 40px;">Herramientas para crear contenido de Instagram: Reels, Stories y Feed posts.</p>
     <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">
             <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📅</div><h2>Calendario Comercial</h2><p>Planificá promos y fechas clave. Cargá servicios, variantes de precio y abrí la plantilla en historias.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/calendario">Abrir</a></div>
+            <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📸</div><h2>Simulador Instagram</h2><p>Previsualizá cómo quedan tus posts y reels en la grilla del perfil de @elbunkerprod antes de publicar.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/simulador">Abrir</a></div>
     </div>
   </main>
   <script>
@@ -1310,6 +1323,20 @@ async function route(request, response) {
   // Favicon (traído de elbunker.com.ar)
   if (pathname === "/favicon.ico") {
     return serveStatic(request, response, "favicon.ico");
+  }
+
+  // Simulador de Instagram (SPA estática en simulador-dist/ con assets relativos).
+  // Redirect a /simulador/ para que las rutas relativas ./assets/… y covers/… resuelvan bien.
+  if (pathname === "/simulador") {
+    response.writeHead(301, { location: "/simulador/" });
+    return response.end();
+  }
+  if (pathname.startsWith("/simulador/")) {
+    const rel = pathname.slice("/simulador/".length);
+    if (!rel || rel.endsWith("/")) {
+      return serveFileUnder(response, join(ROOT, "simulador-dist"), "index.html");
+    }
+    return serveFileUnder(response, join(ROOT, "simulador-dist"), rel);
   }
 
   // Project routes
@@ -1618,6 +1645,7 @@ if (isDirectRun) {
       console.log(`  /video    → Crear Video (Reels)`);
       console.log(`  /historia → Crear Historia (Stories)`);
       console.log(`  /feed     → Crear Feed (Carousel)`);
+      console.log(`  /simulador → Simulador Instagram (preview del perfil)`);
     });
   });
 }
