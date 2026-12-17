@@ -50,11 +50,20 @@ async function handleServices(request, response, url) {
       const count = await sql`SELECT COUNT(*)::int AS n FROM bunker.service_catalog`;
       const sample = await sql`SELECT slug, name, base_price_ars, is_published FROM bunker.service_catalog LIMIT 10`;
       const grants = await sql`SELECT has_table_privilege('bunker.service_catalog', 'SELECT') AS can_select`;
+      const policies = await sql`SELECT policyname, cmd, roles, qual FROM pg_policies WHERE schemaname = 'bunker' AND tablename IN ('service_catalog', 'service_catalog_price_components')`;
+      const currentUser = await sql`SELECT current_user, current_setting('role', true) AS effective_role`;
       return sendJson(response, 200, {
         debug: true,
         schemas: schemas.map((s) => s.schema_name),
         tables,
-        serviceCatalog: { rlsEnabled: rls[0]?.relrowsecurity ?? null, rowCount: count[0]?.n ?? null, sample, canSelect: grants[0]?.can_select ?? null },
+        serviceCatalog: {
+          rlsEnabled: rls[0]?.relrowsecurity ?? null,
+          rowCount: count[0]?.n ?? null,
+          sample,
+          canSelect: grants[0]?.can_select ?? null,
+          policies,
+          currentUser: currentUser[0] ?? null,
+        },
       });
     }
     // Servicios reales: bunker.service_catalog + componentes de precio

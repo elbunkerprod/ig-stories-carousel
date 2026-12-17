@@ -13,11 +13,15 @@ const CUOTAS_SIN_INTERES = 3;
 // Lista activa: empieza con la config local y se reemplaza por la BD si responde.
 let SERVICIOS = SERVICIOS_LOCAL;
 
-/** Trae los servicios reales de /api/services (Neon) y los adapta al formato del calendario. */
+/** Trae los servicios reales de /api/services (Neon) y los adapta al formato del calendario.
+ *  Devuelve 'db' (precios reales), 'empty-db' (BD conectada pero sin filas visibles) o 'config' (fallback local). */
 export async function cargarServiciosDelBunker() {
   try {
     const r = await fetch('/api/services', { cache: 'no-store' });
     const data = await r.json();
+    if (data.source === 'db' && (!Array.isArray(data.services) || !data.services.length)) {
+      return 'empty-db';
+    }
     if (data.source === 'db' && Array.isArray(data.services) && data.services.length) {
       SERVICIOS = data.services.map((s) => {
         const precio = Math.round(Number(s.precio) || 0);
@@ -43,12 +47,12 @@ export async function cargarServiciosDelBunker() {
           },
         };
       });
-      return true;
+      return 'db';
     }
   } catch {
     // Sin BD o sin conexión: se usan los precios locales de services.config.js
   }
-  return false;
+  return 'config';
 }
 
 // [mes-día, título, texto, servicio, días de anticipo]
@@ -180,7 +184,10 @@ class IgCalendar extends HTMLElement {
     try { this.edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.edits = {}; }
     this.render();
     // Precios reales de la BD: re-renderiza cuando llegan
-    cargarServiciosDelBunker().then((ok) => { if (ok && this.shadowRoot) this.render(); });
+    cargarServiciosDelBunker().then((estado) => {
+      this._estadoServicios = estado;
+      if (this.shadowRoot) this.render();
+    });
   }
 
   get posts() {
@@ -254,6 +261,11 @@ class IgCalendar extends HTMLElement {
       const total = (c) => de.reduce((t, p) => t + (p[c] || 0), 0);
       return `${nombreV}: ${total('consultas')} consultas, ${total('ventas')} ventas`;
     }).join(' | ');
+    const aviso = this._estadoServicios === 'empty-db'
+      ? h('p', { style: 'margin:10px 0;padding:10px 14px;border:1px solid #f87171;border-radius:10px;color:#f87171;font-size:13px', textContent: '⚠ La base de datos está conectada pero bunker.service_catalog no tiene filas visibles (RLS o catálogo vacío). Se muestran precios locales de services.config.js como placeholder. Revisá la política RLS del rol bunker_app.' })
+      : this._estadoServicios === 'config'
+        ? h('p', { style: 'margin:10px 0;padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#a3a3a3;font-size:13px', textContent: 'ℹ Sin conexión a la base de datos: precios locales de services.config.js (placeholder).' })
+        : '';
     this.shadowRoot.replaceChildren(
       h('style', { textContent: CSS }),
       h('header', {},
@@ -261,6 +273,7 @@ class IgCalendar extends HTMLElement {
         h('h2', { textContent: nombre }),
         h('button', { textContent: '›', ariaLabel: 'Mes siguiente', onclick: () => mover(1) }),
         h('button', { textContent: 'Exportar JSON', onclick: () => this.exportar() })),
+      aviso,
       h('p', { className: 'precio', textContent: resumen }),
       ...this.posts.filter((p) => p.scheduled_at.startsWith(mm)).map((p) => this.card(p)));
   }
