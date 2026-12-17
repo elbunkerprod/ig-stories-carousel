@@ -774,10 +774,8 @@ async function handleRenderOffline(request, response, url) {
   });
 }
 
-/** Guarda un PNG (frame o portada) en output/ y devuelve el enlace local. */
+/** Devuelve el PNG como descarga directa (no guarda en disco - Vercel es read-only). */
 async function handleSaveImage(request, response, url) {
-  await mkdir(OUTPUT_DIR, { recursive: true });
-
   let body;
   try {
     body = await readBody(request, 40 * 1024 * 1024);
@@ -795,20 +793,17 @@ async function handleSaveImage(request, response, url) {
   const aspect = safeFilename(url.searchParams.get("aspect") ?? "9x16", "9x16");
   const id = randomUUID();
   const baseName = `beat-${slug}-${aspect}-${timestamp()}-${id.slice(0, 6)}`;
-  const pngPath = join(OUTPUT_DIR, `${baseName}.png`);
+  const filename = `${baseName}.png`;
 
-  await writeFile(pngPath, body);
-  const info = await stat(pngPath);
-  const filename = pngPath.split(sep).pop();
-
-  sendJson(response, 200, {
-    ok: true,
-    format: "png",
-    file: pngPath,
-    filename,
-    url: `/output/${encodeURIComponent(filename)}`,
-    size: info.size,
+  // Devolver directamente como descarga (no guardar en disco)
+  response.writeHead(200, {
+    "content-type": "image/png",
+    "content-length": body.length,
+    "content-disposition": `attachment; filename="${encodeURIComponent(filename)}"`,
+    "cache-control": "no-store",
+    "access-control-allow-origin": "*",
   });
+  response.end(body);
 }
 
 function buildNav(current) {
