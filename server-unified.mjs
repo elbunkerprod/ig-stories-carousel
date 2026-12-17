@@ -137,11 +137,26 @@ const OUTPUT_DIR = process.env.VERCEL
   : join(ROOT, "ig-beat-video", "output");
 const MAX_BODY_BYTES = 400 * 1024 * 1024;
 
-try {
-  process.loadEnvFile(join(ROOT, ".env"));
-} catch {
-  // Sin .env se usan los valores por defecto.
+function loadEnvFileIfPresent(fileName) {
+  // Parseo manual: ignoramos las vars del CLI de Vercel (VERCEL=1 engañaría al server
+  // en desarrollo local y lo mandaría a /tmp). process.env ya puesto gana siempre.
+  let raw;
+  try {
+    raw = readFileSync(join(ROOT, fileName), "utf8");
+  } catch {
+    return;
+  }
+  for (const line of raw.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (!m) continue;
+    const [, key, valueRaw] = m;
+    if (/^VERCEL/.test(key)) continue;
+    if (process.env[key] !== undefined) continue;
+    process.env[key] = valueRaw.replace(/^["']|["']$/g, "");
+  }
 }
+loadEnvFileIfPresent(".env");
+loadEnvFileIfPresent(".env.local");
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -399,22 +414,95 @@ function sortByPublished(beats) {
   });
 }
 
-async function listBeats(query = "") {
+/**
+ * Lee los beats publicados directamente de Neon (bunker.beats + beat_licenses + genres).
+ * Es la fuente más fresca: el scraping del site solo trae la primera página (8 de 10,
+ * el resto viene paginado con nextCursor), y la caché B2 puede quedar vieja.
+ * Devuelve null si la DB no responde o no tiene filas visibles.
+ */
+async function listBeatsFromDb() {
+  const cfg = dbSql();
+  if (!cfg) return null;
+  try {
+    const { neon } = await import("@neondatabase/serverless");
+    const sql = neon(cfg.url);
+    const rows = await sql`
+      SELECT b.id, b.title, b.slug, b.description, b.genre_slug, b.bpm, b.musical_key,
+             b.cover_path, b.preview_seconds, b.status, b.exclusive_available, b.published_at,
+             g.name AS genre_name
+      FROM bunker.beats b
+      LEFT JOIN bunker.genres g ON g.slug = b.genre_slug
+      ORDER BY b.published_at DESC NULLS LAST
+      LIMIT 200`;
+    if (!rows.length) return null;
+    const lic = await sql`
+      SELECT beat_id, license_type, price_ars FROM bunker.beat_licenses WHERE is_active = true`;
+    const byBeat = new Map();
+    for (const l of lic) {
+      const key = String(l.beat_id);
+      if (!byBeat.has(key)) byBeat.set(key, []);
+      byBeat.get(key).push({ type: String(l.license_type), priceArs: Number(l.price_ars) || 0 });
+    }
+    // Filtra borradores por status; si ningún valor coincide, deja pasar todo
+    const published = rows.filter((r) => !r.status || /publish|live|active|ready/i.test(String(r.status)));
+    const list = (published.length ? published : rows)
+      .map((r) => {
+        const licenses = byBeat.get(String(r.id)) || [];
+        return {
+          id: String(r.id),
+          title: r.title ?? "Beat sin título",
+          slug: r.slug ?? "",
+          genreSlug: r.genre_slug ?? "",
+          genreName: r.genre_name ?? r.genre_slug ?? "",
+          bpm: Number(r.bpm) || 0,
+          musicalKey: r.musical_key ?? "",
+          coverPath: r.cover_path ?? null,
+          priceArs: licenses.length ? Math.min(...licenses.map((l) => l.priceArs)) : null,
+          licenseCount: licenses.length,
+          previewDurationSeconds: r.preview_seconds ?? null,
+          exclusiveAvailable: Boolean(r.exclusive_available),
+          publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null,
+          description: r.description ?? null,
+          authors: [],
+          licenses,
+        };
+      })
+      .filter((b) => b.slug);
+    return list.length ? sortByPublished(list) : null;
+  } catch (error) {
+    console.warn("[beats] consulta DB falló:", error.message);
+    return null;
+  }
+}
+
+async function listBeats(query = "", { force = false } = {}) {
   const cleanQuery = query.trim();
   const cacheKey = `list:${cleanQuery.toLowerCase()}`;
-  const cached = cacheGet(cacheKey);
-  if (cached) return cached;
+  if (!force) {
+    const cached = cacheGet(cacheKey);
+    if (cached) return cached;
+  }
 
-  // Check B2 cache first (persistent across deploys, contains all beats)
+  // 1) Base de datos: fuente completa y fresca (el scraping solo trae la página 1)
   if (!cleanQuery) {
-    const b2 = await getBeats();
-    if (b2?.beats?.length) {
-      const value = { beats: b2.beats, siteUrl: siteBase(), query: "" };
+    const db = await listBeatsFromDb();
+    if (db?.length) {
+      const value = { beats: db, siteUrl: siteBase(), query: "", source: "db" };
       cacheSet(cacheKey, value);
       return value;
     }
+    // 2) Caché B2 (persistente entre deploys; se usa si la DB no responde)
+    if (!force) {
+      const b2 = await getBeats();
+      if (b2?.beats?.length) {
+        const value = { beats: b2.beats, siteUrl: siteBase(), query: "", source: "b2" };
+        cacheSet(cacheKey, value);
+        return value;
+      }
+    }
   }
 
+  // 3) Scraping del site (última instancia)
   const url = new URL(siteBase() + "/");
   if (cleanQuery) url.searchParams.set("q", cleanQuery);
 
@@ -425,7 +513,7 @@ async function listBeats(query = "") {
     extractBeatObjects(flight).map(normalizeBeat).filter((beat) => beat.slug),
   );
 
-  const value = { beats, siteUrl: siteBase(), query: cleanQuery };
+  const value = { beats, siteUrl: siteBase(), query: cleanQuery, source: "scrape" };
   cacheSet(cacheKey, value);
   return value;
 }
@@ -583,6 +671,32 @@ async function serveStatic(request, response, targetPath) {
     response.end(fileBuffer);
   } catch (e) {
     console.log(`[STATIC ERROR] ${e.message} for ${target}`);
+    sendError(response, 404, "No encontrado.");
+  }
+}
+
+/** Sirve un archivo bajo un directorio base con path-traversal protection. */
+async function serveFileUnder(response, baseDir, relPath, typeOverride, extraHeaders) {
+  const rootDir = resolve(baseDir);
+  const clean = normalize(relPath).replace(/^(\.\.)?[/\\]+/, "");
+  const target = resolve(rootDir, clean);
+  if (!target.startsWith(rootDir) || target.includes(`${sep}.env`)) {
+    return sendError(response, 403, "Acceso denegado.");
+  }
+  try {
+    const info = await stat(target);
+    if (!info.isFile()) return sendError(response, 404, "No encontrado.");
+    const type = typeOverride ?? MIME[extname(target).toLowerCase()] ?? "application/octet-stream";
+    const buffer = await readFile(target);
+    response.writeHead(200, {
+      "content-type": type,
+      "content-length": buffer.length,
+      "cache-control": /\.(html|js|mjs|css)$/i.test(target) ? "no-store" : "public, max-age=300",
+      "access-control-allow-origin": "*",
+      ...(extraHeaders ?? {}),
+    });
+    response.end(buffer);
+  } catch {
     sendError(response, 404, "No encontrado.");
   }
 }
@@ -1050,6 +1164,10 @@ function buildHomePage(navItems) {
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>El Búnker Tools</title>
   <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/pwa/icons/icon-192.png" />
+  <meta name="theme-color" content="#090909" />
+  <link rel="stylesheet" href="/shared/motion.css" />
   <style>
     * { box-sizing: border-box; }
     :root { --bg: #070707; --panel: #0d0d0f; --line: rgba(255,255,255,.08); --white: #fafafa; --light: #a3a3a3; --accent: #ec4899; }
@@ -1081,7 +1199,7 @@ function buildHomePage(navItems) {
   </style>
 </head>
 <body>
-  <header class="topbar"><div class="brand"><strong>El Búnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${buildNav(null)}</nav></header>
+  <header class="topbar"><div class="brand"><strong>El Búnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" data-morph-open="#menuPanel" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${buildNav(null)}</nav></header>
   <main>
     <h1 style="font-size:28px;margin:0 0 8px;">El Búnker Tools</h1>
     <p style="color:var(--light);margin:0 0 40px;">Herramientas para crear contenido de Instagram: Reels, Stories y Feed posts.</p>
@@ -1094,6 +1212,8 @@ function buildHomePage(navItems) {
     btn?.addEventListener('click', () => { const open = panel.classList.toggle('open'); btn.setAttribute('aria-expanded', open); });
     document.addEventListener('click', e => { if (!btn.contains(e.target) && !panel.contains(e.target)) { panel.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
   </script>
+  <script type="module" src="/pwa/pwa-register.js"></script>
+  <script type="module" src="/shared/motion.js"></script>
 </body>
 </html>`;
 }
@@ -1151,6 +1271,18 @@ async function serveProjectIndex(project, current) {
       </script>
     `;
     // Insert after <body> tag
+    // PWA + micro-interacciones: manifest, motion.css, registro y motion.js
+    const pwaHead = `
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/pwa/icons/icon-192.png" />
+  <meta name="theme-color" content="#090909" />
+  <link rel="stylesheet" href="/shared/motion.css" />`;
+    const pwaBody = `
+  <script type="module" src="/pwa/pwa-register.js"></script>
+  <script type="module" src="/shared/motion.js"></script>`;
+    html = html.replace(/<\/head>/i, (m) => pwaHead + m);
+    html = html.replace(/<\/body>/i, (m) => pwaBody + m);
+    html = html.replace(/class="menu-btn"/i, 'class="menu-btn" data-morph-open="#menuPanel"');
     return html.replace(/<body[^>]*>/, (match) => match + "\n" + upgradeScript);
   } catch (e) {
     return `<html><body>Error loading project: ${e.message}</body></html>`;
@@ -1319,6 +1451,20 @@ async function route(request, response) {
 
   if (pathname === "/api/services" && request.method === "GET") {
     return handleServices(request, response, url);
+  }
+
+  // PWA: manifest + service worker en la raíz (scope /), assets bajo /pwa/ y /shared/
+  if (pathname === "/manifest.webmanifest" && request.method === "GET") {
+    return serveFileUnder(response, join(ROOT, "public", "pwa"), "manifest.webmanifest", "application/manifest+json; charset=utf-8");
+  }
+  if (pathname === "/sw.js" && request.method === "GET") {
+    return serveFileUnder(response, join(ROOT, "public", "pwa"), "sw.js", "text/javascript; charset=utf-8", { "Service-Worker-Allowed": "/" });
+  }
+  if (pathname.startsWith("/pwa/") && request.method === "GET") {
+    return serveFileUnder(response, join(ROOT, "public", "pwa"), pathname.slice("/pwa/".length));
+  }
+  if (pathname.startsWith("/shared/") && request.method === "GET") {
+    return serveFileUnder(response, join(ROOT, "public", "shared"), pathname.slice("/shared/".length));
   }
 
   // 404

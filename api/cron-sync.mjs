@@ -16,7 +16,7 @@ export default async function handler(req, res) {
       hasB2AppKey: !!process.env.B2_APPLICATION_KEY,
     });
     
-    const { beats } = await listBeats();
+    const { beats } = await listBeats("", { force: true });
     console.log(`[cron] Got ${beats?.length} beats from scraper`);
     
     await putBeats(beats);

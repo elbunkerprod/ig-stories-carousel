@@ -28,3 +28,8 @@ article-engine/
 
 .vercel
 .env*
+
+# Screenshots de pruebas Playwright (el código de tests sí se versiona)
+tests/screenshots/
+playwright-report/
+test-results/

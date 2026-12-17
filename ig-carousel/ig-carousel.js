@@ -40,6 +40,9 @@ input[type=file] { display:none; }
 .btn:hover { border-color:var(--accent); color:var(--accent); }
 .btn.primary { background:var(--accent); color:var(--ink); border-color:var(--accent); font-weight:800; }
 .btn.primary:hover { filter:brightness(1.08); color:var(--ink); }
+/* Micro-interacción press con el easing del morph del calendario */
+button, .btn { transition:transform .18s cubic-bezier(.2,.8,.2,1), background .18s, color .18s, border-color .18s, opacity .18s; }
+button:active, .btn:active { transform:scale(.96); }
 .btn.sm { padding:6px 8px; font-size:10px; }
 .btn.on { border-color:var(--accent); color:var(--accent); }
 .hint { font-size:10px; color:var(--muted); line-height:1.45; margin:8px 0 0; }

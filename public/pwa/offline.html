@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090909" />
+  <title>Sin conexión — El Búnker Tools</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #090909;
+      color: #fafafa;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    main { padding: 2rem; }
+    .mark {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 1.5rem;
+      border: 3px solid #fafafa;
+      border-radius: 36px 36px 6px 6px;
+      position: relative;
+      opacity: 0.9;
+    }
+    .mark::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -3px;
+      transform: translateX(-50%);
+      width: 96px;
+      height: 3px;
+      background: #fafafa;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.5rem; }
+    p { font-size: 0.9rem; color: #a1a1aa; margin: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true"></div>
+    <h1>Sin conexión</h1>
+    <p>El Búnker Tools necesita red para sincronizar tu contenido.</p>
+  </main>
+</body>
+</html>
