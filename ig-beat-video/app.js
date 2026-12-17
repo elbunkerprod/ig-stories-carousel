@@ -197,10 +197,11 @@ async function selectBeat(slug) {
 
 function drawCurrent() {
   if (!state.beat) return;
-  composer.draw(Math.min(1.5, state.config.duration), {
+  const dur = state.config.duration === 0 ? (state.beat.previewDurationSeconds || 25) : state.config.duration;
+  composer.draw(Math.min(1.5, dur), {
     progress: 0,
     audioTime: 0,
-    duration: state.config.duration,
+    duration: dur,
     preview: true,
   });
 }

@@ -324,7 +324,7 @@ export class BeatVideoComposer extends HTMLElement {
       .then(l=>{this._mpLogo=l;if(this.ready)this._drawPoster();}).catch(()=>{});
   }
 
-  _drawPoster(){if(!this.ctx||!this.layout)return;if(this._pausedT!=null){const t=this._pausedT;const dur=this._clipDuration||this.config.duration;this.draw(t,{progress:dur?t/dur:0,audioTime:t,duration:dur,amp:this._amp,preview:true,paused:true});}else{this.draw(Math.min(1.5,this.config.duration),{progress:0,audioTime:0,duration:this.config.duration,amp:0,preview:true});}}
+  _drawPoster(){if(!this.ctx||!this.layout)return;const cfgDur=Number(this.config.duration)||0;const posterDur=cfgDur>0?cfgDur:(this._clipDuration||25);if(this._pausedT!=null){const t=this._pausedT;const dur=posterDur;this.draw(t,{progress:dur?t/dur:0,audioTime:t,duration:dur,amp:this._amp,preview:true,paused:true});}else{this.draw(Math.min(1.5,posterDur),{progress:0,audioTime:0,duration:posterDur,amp:0,preview:true});}}
   disconnectedCallback(){this.stop();}
 
   setConfig(p={}){const pa=this.config.aspect;this.config={...this.config,...p};if(!this._built||!this.layout)return this.config;if(this.config.aspect!==pa)this._rebuildLayout();this._drawPoster();return this.config;}
@@ -388,7 +388,9 @@ export class BeatVideoComposer extends HTMLElement {
     try{
       const dec=await this._decodeAudio(), tot=dec.duration;
       const off=clamp(Number(this.config.offset)||0,0,Math.max(0,tot-0.3));
-      const req=Number(this.config.duration)||25, dur=Math.min(req,tot-off);
+      const cfgDur = Number(this.config.duration) || 0;
+      const req = cfgDur > 0 ? cfgDur : (tot - off);
+      const dur = Math.min(req, tot - off);
       const seg=this._sliceBuffer(dec,off,dur), fps=30, frames=Math.max(1,Math.round(seg.duration*fps));
       const rate=seg.sampleRate, spf=rate/fps;
       const ch=[];for(let c=0;c<seg.numberOfChannels;c++)ch.push(seg.getChannelData(c));
@@ -480,7 +482,7 @@ export class BeatVideoComposer extends HTMLElement {
 
   _sliceBuffer(buf,off,dur){const sr=buf.sampleRate,len=Math.max(1,Math.round(dur*sr)),ch=Math.min(2,buf.numberOfChannels);const AC=window.AudioContext||window.webkitAudioContext;if(!this._decodeContext)this._decodeContext=new AC();const tgt=this._decodeContext.createBuffer(ch,len,sr);const st=Math.round(off*sr);for(let c=0;c<ch;c++){const src=buf.getChannelData(Math.min(c,buf.numberOfChannels-1)),dst=tgt.getChannelData(c);for(let i=0;i<len;i++){const p=st+i;dst[i]=(p>=0&&p<src.length)?src[p]:0;}}return tgt;}
 
-  async prepareClip(fps=30){await this._readyPromise;const dec=await this._decodeAudio(),tot=dec.duration;const off=clamp(Number(this.config.offset)||0,0,Math.max(0,tot-0.3));const req=Number(this.config.duration)||25,fr=Math.max(1,Math.round(Math.min(req,tot-off)*fps)),dur=fr/fps;const seg=this._sliceBuffer(dec,off,dur);const rate=seg.sampleRate,spf=rate/fps;const ch=[];for(let c=0;c<seg.numberOfChannels;c++)ch.push(seg.getChannelData(c));const amps=new Float32Array(fr);for(let f=0;f<fr;f++){const from=Math.floor(f*spf),to=Math.min(seg.length,Math.floor((f+1)*spf));let sum=0,ct=0;for(let i=from;i<to;i++)for(const c of ch){const v=c[i];sum+=v*v;ct++;}amps[f]=ct?clamp(Math.sqrt(sum/ct)*3.2,0,1):0;}
+  async prepareClip(fps=30){await this._readyPromise;const dec=await this._decodeAudio(),tot=dec.duration;const off=clamp(Number(this.config.offset)||0,0,Math.max(0,tot-0.3));const cfgDur = Number(this.config.duration) || 0; const req = cfgDur > 0 ? cfgDur : (tot - off); const fr = Math.max(1, Math.round(Math.min(req, tot - off) * fps)); const dur = fr / fps; const seg=this._sliceBuffer(dec,off,dur);const rate=seg.sampleRate,spf=rate/fps;const ch=[];for(let c=0;c<seg.numberOfChannels;c++)ch.push(seg.getChannelData(c));const amps=new Float32Array(fr);for(let f=0;f<fr;f++){const from=Math.floor(f*spf),to=Math.min(seg.length,Math.floor((f+1)*spf));let sum=0,ct=0;for(let i=from;i<to;i++)for(const c of ch){const v=c[i];sum+=v*v;ct++;}amps[f]=ct?clamp(Math.sqrt(sum/ct)*3.2,0,1):0;}
   return{decoded:dec,segment:seg,frames:fr,duration:dur,fps,offset:off,amps};}
 
   async encodeH264({fps,frames,duration,amps,onProgress, avcFormat="annexb"}){
@@ -715,7 +717,7 @@ export class BeatVideoComposer extends HTMLElement {
     // Espera el waveform como máximo 6s; si no está listo, arranca igual (barras sintéticas).
     if(this._waveformReady)await Promise.race([this._waveformReady,new Promise(r=>setTimeout(r,6000))]);
     await this._ensureAudioReady();this._ensureGraph();if(this._actx.state==="suspended")await this._actx.resume();this._monitor.gain.value=this.config.monitor?1:0;
-    const tot=Math.max(0,Number(this.audio.duration)||0),off=clamp(Number(this.config.offset)||0,0,Math.max(0,tot-0.3)),dur=Math.max(1,Math.min(Number(this.config.duration)||25,tot>0?tot-off:25));
+    const tot=Math.max(0,Number(this.audio.duration)||0),off=clamp(Number(this.config.offset)||0,0,Math.max(0,tot-0.3)),cfgDur=Number(this.config.duration)||0,dur=cfgDur>0?Math.min(cfgDur,tot>0?tot-off:25):(tot>0?tot-off:25);
     let rec=null,str=null,fin=false,rs=false;this._chunks=[];
     if(record){const cs=this.canvas.captureStream(30);str=new MediaStream([...cs.getVideoTracks(),...this._dest.stream.getAudioTracks()]);const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>window.MediaRecorder?.isTypeSupported?.(t));if(!mime)throw new Error("No MediaRecorder");rec=new MediaRecorder(str,{mimeType:mime,videoBitsPerSecond:12e6,audioBitsPerSecond:192e3});rec.ondataavailable=e=>{if(e.data.size)this._chunks.push(e.data);};rec.start(250);this.recording=true;}
     this.audio.playbackRate=1;this.playing=true;this._startedAt=performance.now();this._clipOffset=off;this._clipDuration=dur;this.audio.currentTime=off;await this.audio.play().catch(()=>{});
@@ -826,7 +828,9 @@ export class BeatVideoComposer extends HTMLElement {
   draw(t, st={}){
     if(!this.ctx||!this.layout)return;
     const {W,H}=this.layout,L=this.layout,ctx=this.ctx;
-    const pr=clamp(st.progress??0,0,1),dur=st.duration??this.config.duration,at=clamp(st.audioTime??0,0,dur),amp=clamp(st.amp??this._amp??0,0,1),pv=st.preview??false,fd=this.config.fadeOut&&t>dur-0.45?clamp((dur-t)/0.45,0,1):1;
+    const cfgDur = Number(this.config.duration) || 0;
+    const dur = st.duration ?? (cfgDur > 0 ? cfgDur : (this._clipDuration || 25));
+    const pr=clamp(st.progress??0,0,1),at=clamp(st.audioTime??0,0,dur),amp=clamp(st.amp??this._amp??0,0,1),pv=st.preview??false,fd=this.config.fadeOut&&t>dur-0.45?clamp((dur-t)/0.45,0,1):1;
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);ctx.fillStyle=BLACK;ctx.fillRect(0,0,W,H);
 
     // Fondo atmosférico (estilo original: cover blur + vignette + gradientes)
