@@ -451,10 +451,11 @@ async function serveStatic(request, response, targetPath) {
     const info = await stat(target);
     if (!info.isFile()) return sendError(response, 404, "No encontrado.");
 
-    const type = MIME[extname(target).toLowerCase()] ?? "application/octet-stream";
-    const contentType = /^(text\/|application\/(?:javascript|json)|image\/svg\+xml)/i.test(type)
-      ? `${type}; charset=utf-8`
-      : type;
+  const type = MIME[extname(target).toLowerCase()] ?? "application/octet-stream";
+  const contentType = /^(text\/|application\/(?:javascript|json)|image\/svg\+xml)/i.test(type)
+    && !/;\s*charset=/i.test(type)
+    ? `${type}; charset=utf-8`
+    : type;
     const fileBuffer = await readFile(target);
     response.writeHead(200, {
       "content-type": contentType,
