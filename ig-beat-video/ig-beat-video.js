@@ -425,92 +425,119 @@ export class BeatVideoComposer extends HTMLElement {
 
   // Descarga MP4 100% client-side (sin servidor, directo al celular/PC)
   async downloadMP4({onProgress}={}){
-    if(!window.VideoEncoder||!window.VideoFrame)throw new Error("No WebCodecs");
+    if(!window.VideoEncoder||!window.VideoFrame||!window.AudioEncoder||!window.AudioData){
+      throw new Error("Este navegador no admite exportación MP4 con audio. Usá Chrome o Edge actualizado.");
+    }
+
     const cl=await this.prepareClip(30);
-    onProgress?.({phase:"encode",frame:0,frames:cl.frames});
-    const vid=await this.encodeH264({fps:cl.fps,frames:cl.frames,duration:cl.duration,amps:cl.amps,onProgress});
-    onProgress?.({phase:"audio",frame:cl.frames,frames:cl.frames});
-    const wav=encodeWavBlob(cl.segment,cl.duration);
-    this._drawPoster();
+    const channels=Math.min(2,cl.segment.numberOfChannels);
+    const videoChunks=[];
+    const audioChunks=[];
+    let videoMetadata=null;
+    let audioMetadata=null;
+    let encoderError=null;
+    let audioEncoderError=null;
+    let videoConfig=null;
+    let audioConfig=null;
 
-    onProgress?.({phase:"mux",progress:0});
-    await this._downloadMP4ClientSide(vid, wav, cl.duration, this.beat?.slug, onProgress);
-  }
+    for(const codec of H264_CODECS){
+      try{
+        const candidate={codec,width:this.canvas.width,height:this.canvas.height,bitrate:9e6,framerate:cl.fps,hardwareAcceleration:"prefer-hardware",avc:{format:"avc"}};
+        const support=await VideoEncoder.isConfigSupported(candidate);
+        if(support.supported){videoConfig=support.config;break;}
+      }catch{}
+    }
+    if(!videoConfig){
+      for(const codec of H264_CODECS){
+        try{
+          const candidate={codec,width:this.canvas.width,height:this.canvas.height,bitrate:9e6,framerate:cl.fps,avc:{format:"avc"}};
+          const support=await VideoEncoder.isConfigSupported(candidate);
+          if(support.supported){videoConfig=support.config;break;}
+        }catch{}
+      }
+    }
+    if(!videoConfig)throw new Error("No se encontró un codificador H.264 compatible.");
 
-  async _downloadMP4ClientSide(videoBytes, wavBlob, duration, slug, onProgress){
-    // Cargar mp4-muxer local con cache busting
-    let ArrayBufferTarget, Muxer;
+    const audioCandidate={codec:"mp4a.40.2",sampleRate:cl.segment.sampleRate,numberOfChannels:channels,bitrate:192000};
+    const audioSupport=await AudioEncoder.isConfigSupported(audioCandidate).catch(()=>null);
+    if(!audioSupport?.supported)throw new Error("Este navegador no ofrece codificación AAC para exportar el audio.");
+    audioConfig=audioSupport.config;
+
+    const videoEncoder=new VideoEncoder({
+      output:(chunk,metadata)=>{videoChunks.push(chunk);if(metadata?.decoderConfig)videoMetadata=metadata;},
+      error:error=>{encoderError=error;},
+    });
+    const audioEncoder=new AudioEncoder({
+      output:(chunk,metadata)=>{audioChunks.push(chunk);if(metadata?.decoderConfig)audioMetadata=metadata;},
+      error:error=>{audioEncoderError=error;},
+    });
+
     try{
-      const mod=await import("/lib/mp4-muxer.esm.js?v=" + Date.now());
-      ArrayBufferTarget=mod.ArrayBufferTarget;
-      Muxer=mod.Muxer;
-    }catch(e){
-      console.warn("Error cargando mp4-muxer local:", e);
-      throw new Error("No se pudo cargar mp4-muxer local");
-    }
+      videoEncoder.configure(videoConfig);
+      audioEncoder.configure(audioConfig);
+      onProgress?.({phase:"encode",frame:0,frames:cl.frames});
 
-    const target=new ArrayBufferTarget();
-    const muxer=new Muxer({target, fastStart:"in-memory", video:{codec:"avc",width:1080,height:1920,fps:30}, audio:{codec:"aac",sampleRate:48000,numberOfChannels:2}});
+      const frameDuration=1_000_000/cl.fps;
+      for(let i=0;i<cl.frames;i++){
+        if(encoderError)throw encoderError;
+        const time=i/cl.fps;
+        this.draw(time,{progress:time/cl.duration,audioTime:time,duration:cl.duration,amp:cl.amps[i]});
+        const frame=new VideoFrame(this.canvas,{timestamp:Math.round(i*frameDuration),duration:Math.round(frameDuration)});
+        videoEncoder.encode(frame,{keyFrame:i===0||i%(cl.fps*2)===0});
+        frame.close();
+        if(videoEncoder.encodeQueueSize>8)await new Promise(resolve=>setTimeout(resolve,0));
+        if(i%4===0){onProgress?.({phase:"encode",frame:i+1,frames:cl.frames});await new Promise(resolve=>setTimeout(resolve,0));}
+      }
+      await videoEncoder.flush();
+      if(encoderError)throw encoderError;
+      onProgress?.({phase:"audio",frame:cl.frames,frames:cl.frames});
 
-    // Parsear H.264 Annex B a NALs
-    const nalus=[];
-    let offset=0;
-    while(offset<videoBytes.length){
-      if(offset+4<=videoBytes.length&&videoBytes[offset]===0&&videoBytes[offset+1]===0){
-        let startCodeLen=0;
-        if(videoBytes[offset+2]===1){startCodeLen=3;}
-        else if(videoBytes[offset+2]===0&&videoBytes[offset+3]===1){startCodeLen=4;}
-        if(startCodeLen){
-          const nalType=videoBytes[offset+startCodeLen]&0x1F;
-          // Buscar siguiente start code
-          let next=offset+startCodeLen;
-          while(next+4<videoBytes.length){
-            if(videoBytes[next]===0&&videoBytes[next+1]===0&&(videoBytes[next+2]===1||(videoBytes[next+2]===0&&videoBytes[next+3]===1)))break;
-            next++;
-          }
-          const len=next-offset;
-          const nal=new Uint8Array(videoBytes.buffer,videoBytes.byteOffset+offset,len);
-          nalus.push({data:nal,timestamp:Math.floor(nalus.length*1000/30)});
-          offset=next;
-          continue;
+      const samplesPerChunk=1024;
+      const planes=Array.from({length:channels},(_,channel)=>cl.segment.getChannelData(channel));
+      for(let start=0;start<cl.segment.length;start+=samplesPerChunk){
+        if(audioEncoderError)throw audioEncoderError;
+        const frames=Math.min(samplesPerChunk,cl.segment.length-start);
+        const pcm=new Float32Array(frames*channels);
+        for(let channel=0;channel<channels;channel++){
+          pcm.set(planes[channel].subarray(start,start+frames),channel*frames);
         }
+        const data=new AudioData({format:"f32-planar",sampleRate:cl.segment.sampleRate,numberOfFrames:frames,numberOfChannels:channels,timestamp:Math.round(start*1_000_000/cl.segment.sampleRate),data:pcm});
+        audioEncoder.encode(data);
+        data.close();
+        if(audioEncoder.encodeQueueSize>8)await new Promise(resolve=>setTimeout(resolve,0));
       }
-      offset++;
+      await audioEncoder.flush();
+      if(audioEncoderError)throw audioEncoderError;
+      if(!videoChunks.length||!audioChunks.length)throw new Error("El codificador no generó pistas de audio y video.");
+      onProgress?.({phase:"mux",progress:0});
+
+      const {ArrayBufferTarget,Muxer}=await import("/ig-beat-video/mp4-muxer.esm.js");
+      const target=new ArrayBufferTarget();
+      const muxer=new Muxer({
+        target,
+        fastStart:"in-memory",
+        video:{codec:"avc",width:this.canvas.width,height:this.canvas.height,fps:cl.fps},
+        audio:{codec:"aac",sampleRate:cl.segment.sampleRate,numberOfChannels:channels},
+      });
+      for(const chunk of videoChunks)muxer.addVideoChunk(chunk,videoMetadata);
+      for(const chunk of audioChunks)muxer.addAudioChunk(chunk,audioMetadata);
+      await muxer.finalize();
+
+      const mp4Blob=new Blob([target.buffer],{type:"video/mp4"});
+      if(mp4Blob.size<1024)throw new Error("El archivo MP4 quedó vacío o incompleto.");
+      const filename=`beat-${this.beat?.slug||"beat"}-${new Date().toISOString().slice(0,10).replace(/-/g,"")}.mp4`;
+      const url=URL.createObjectURL(mp4Blob);
+      const anchor=document.createElement("a");
+      anchor.href=url;anchor.download=filename;anchor.style.display="none";
+      document.body.appendChild(anchor);anchor.click();anchor.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),60_000);
+      this._drawPoster();
+      onProgress?.({phase:"download",progress:1});
+      return mp4Blob;
+    } finally {
+      if(videoEncoder.state!=="closed")videoEncoder.close();
+      if(audioEncoder.state!=="closed")audioEncoder.close();
     }
-
-    // Fallback: chunking simple si no se parsearon NALs
-    if(nalus.length===0){
-      const chunkSize=1024*1024;
-      for(let i=0;i<videoBytes.length;i+=chunkSize){
-        const chunk=new Uint8Array(videoBytes.buffer,videoBytes.byteOffset+i,Math.min(chunkSize,videoBytes.length-i));
-        nalus.push({data:chunk,timestamp:Math.floor(i/chunkSize)*1000/30});
-      }
-    }
-
-    // Añadir frames de video
-    for(const nalu of nalus){
-      muxer.addVideoChunkRaw(nalu.data, "key", nalu.timestamp, 1000/30, null);
-    }
-
-    // Audio WAV
-    const audioBuf=await (wavBlob||new Blob()).arrayBuffer();
-    muxer.addAudioChunkRaw(new Uint8Array(audioBuf), "key", 0, duration * 1000, null);
-
-    await muxer.finalize();
-
-    // Obtener el buffer del target (ArrayBufferTarget)
-    const arrayBuffer = target.buffer;
-    const mp4Blob = new Blob([arrayBuffer], { type: "video/mp4" });
-
-    // Descargar
-    const filename=`beat-${slug||"beat"}-${new Date().toISOString().slice(0,10).replace(/-/g,"")}.mp4`;
-    const url=URL.createObjectURL(mp4Blob);
-    const a=document.createElement("a");
-    a.href=url;a.download=filename;a.style.display="none";
-    document.body.appendChild(a);a.click();document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    return mp4Blob;
   }
 
   async renderOffline({onProgress}={}){
@@ -535,12 +562,18 @@ export class BeatVideoComposer extends HTMLElement {
     if(this._waveformReady)await Promise.race([this._waveformReady,new Promise(r=>setTimeout(r,6000))]);
     await this._ensureAudioReady();this._ensureGraph();if(this._actx.state==="suspended")await this._actx.resume();this._monitor.gain.value=this.config.monitor?1:0;
     const tot=Math.max(0,Number(this.audio.duration)||0),off=clamp(Number(this.config.offset)||0,0,Math.max(0,tot-0.3)),dur=Math.max(1,Math.min(Number(this.config.duration)||25,tot>0?tot-off:25));
-    let rec=null,str=null,fin=false,rs=false;this._chunks=[];
-    if(record){const cs=this.canvas.captureStream(30);str=new MediaStream([...cs.getVideoTracks(),...this._dest.stream.getAudioTracks()]);const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>window.MediaRecorder?.isTypeSupported?.(t));if(!mime)throw new Error("No MediaRecorder");rec=new MediaRecorder(str,{mimeType:mime,videoBitsPerSecond:12e6,audioBitsPerSecond:192e3});rec.ondataavailable=e=>{if(e.data.size)this._chunks.push(e.data);};rec.start(250);this.recording=true;}
-    this.audio.playbackRate=1;this.playing=true;this._startedAt=performance.now();this._clipOffset=off;this._clipDuration=dur;this.audio.currentTime=off;await this.audio.play().catch(()=>{});
-    await new Promise(resolve=>{
-      const finish=()=>{if(fin)return;fin=true;this.playing=false;cancelAnimationFrame(this._raf);this.audio.pause();if(str)str.getTracks().forEach(t=>t.stop());if(this._actx){const at=this._actx.currentTime;this._fade.gain.cancelScheduledValues(at);this._fade.gain.setValueAtTime(1,at);}this.recording=false;this._amp=0;this.draw(this._clipDuration,{progress:1,audioTime:this._clipDuration,duration:this._clipDuration,preview:false});resolve();};
-      this._stopLoop=()=>{if(fin)return;if(rec&&rec.state!=="inactive"){if(rs)return;rs=true;rec.onstop=()=>{const bl=new Blob(this._chunks,{type:rec.mimeType});this._chunks=[];finish();this._drawPoster();onDone?.({blob:bl,mime:rec.mimeType,duration});};rec.stop();return;}finish();this._drawPoster();onDone?.(null);};
+    let rec=null,str=null,finished=false,stopping=false;this._chunks=[];
+    if(record){const cs=this.canvas.captureStream(30);str=new MediaStream([...cs.getVideoTracks(),...this._dest.stream.getAudioTracks()]);const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>window.MediaRecorder?.isTypeSupported?.(t));if(!mime)throw new Error("Este navegador no admite grabación WebM.");rec=new MediaRecorder(str,{mimeType:mime,videoBitsPerSecond:12e6,audioBitsPerSecond:192e3});rec.ondataavailable=e=>{if(e.data.size)this._chunks.push(e.data);};this.recording=true;}
+    this.audio.playbackRate=1;this.playing=true;this._startedAt=performance.now();this._clipOffset=off;this._clipDuration=dur;this.audio.currentTime=off;
+    try{await this.audio.play();}catch(error){this.playing=false;this.recording=false;if(str)str.getTracks().forEach(t=>t.stop());throw new Error(`No se pudo iniciar el audio: ${error.message}`);}
+    await new Promise((resolve,reject)=>{
+      const finish=result=>{if(finished)return;finished=true;this.playing=false;cancelAnimationFrame(this._raf);this.audio.pause();if(str)str.getTracks().forEach(t=>t.stop());if(this._actx){const at=this._actx.currentTime;this._fade.gain.cancelScheduledValues(at);this._fade.gain.setValueAtTime(1,at);}this.recording=false;this._amp=0;this.draw(this._clipDuration,{progress:1,audioTime:this._clipDuration,duration:this._clipDuration,preview:false});resolve(result);};
+      if(rec){
+        rec.onstop=()=>{const blob=new Blob(this._chunks,{type:rec.mimeType});this._chunks=[];const result=blob.size?{blob,mime:rec.mimeType,duration:dur}:null;finish(result);this._drawPoster();onDone?.(result);};
+        rec.onerror=event=>{if(finished)return;finished=true;this.playing=false;this.recording=false;cancelAnimationFrame(this._raf);if(str)str.getTracks().forEach(t=>t.stop());reject(new Error(event.error?.message||"La grabación se interrumpió."));};
+        rec.start(250);
+      }
+      this._stopLoop=()=>{if(finished||stopping)return;if(rec){stopping=true;if(rec.state!=="inactive")rec.stop();return;}finish(null);this._drawPoster();onDone?.(null);};
       const tick=()=>{const at=clamp(this.audio.currentTime-this._clipOffset,0,this._clipDuration),t=at,amp=this._amplitude(),pr=clamp(t/this._clipDuration,0,1);this.draw(t,{progress:pr,audioTime:t,duration:this._clipDuration,amp,preview:!record});onProgress?.({t,duration:this._clipDuration,progress:pr});if(t>=this._clipDuration-0.03||this.audio.ended||!this.playing){this._stopLoop?.();return;}this._raf=requestAnimationFrame(tick);};this._raf=requestAnimationFrame(tick);
     });
   }

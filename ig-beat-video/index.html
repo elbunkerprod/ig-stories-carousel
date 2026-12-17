@@ -1204,14 +1204,15 @@
       </fieldset>
 
       <p class="note">
-        El render es <strong>offline</strong>: dibuja y codifica frame por frame
-        con WebCodecs (H.264), así que no espera el tiempo real del video.
-        <strong>ffmpeg</strong> muxea el audio y deja el MP4 en
-        <code>output/</code>.
+      El MP4 se codifica en el navegador con WebCodecs (H.264 + AAC), sin esperar
+      el tiempo real del video. Si el navegador no ofrece codificación AAC, se graba
+      un WebM válido con audio en tiempo real para evitar descargas vacías.
+
       </p>
     </aside>
   </main>
 
+  <script src="./fix-webm-duration.js"></script>
   <script type="module" src="./app.js"></script>
   <script>
     const btn = document.getElementById('menuBtn');
