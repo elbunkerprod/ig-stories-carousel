@@ -6,12 +6,23 @@
       "memory": 1024,
       "maxDuration": 60,
       "includeFiles": "{ig-beat-video,ig-story,ig-carousel,ig-calendar,api,lib,public,simulador-dist}/**,favicon.ico"
+    },
+    "api/telegram.mjs": {
+      "maxDuration": 30
+    },
+    "api/calendar-events.mjs": {
+      "maxDuration": 30
+    },
+    "api/telegram-webhook.mjs": {
+      "maxDuration": 30
     }
   },
   "rewrites": [
     { "source": "/(.*)", "destination": "/api/index" }
   ],
   "crons": [
-    { "path": "/api/cron-sync", "schedule": "0 3 * * *" }
+    { "path": "/api/cron-sync", "schedule": "0 3 * * *" },
+    { "path": "/api/telegram.mjs", "schedule": "0 10 * * *" },
+    { "path": "/api/telegram.mjs", "schedule": "0 20 * * *" }
   ]
 }
