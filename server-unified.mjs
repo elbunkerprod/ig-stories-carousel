@@ -46,12 +46,15 @@ async function handleServices(request, response, url) {
     if (debug) {
       const schemas = await sql`SELECT schema_name FROM information_schema.schemata ORDER BY 1`;
       const tables = await sql`SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('information_schema', 'pg_catalog') ORDER BY 1, 2`;
-      const columns = await sql`SELECT table_schema, table_name, column_name, data_type FROM information_schema.columns WHERE table_schema NOT IN ('information_schema', 'pg_catalog') ORDER BY table_schema, table_name, ordinal_position LIMIT 400`;
+      const rls = await sql`SELECT relrowsecurity FROM pg_class WHERE relname = 'service_catalog'`;
+      const count = await sql`SELECT COUNT(*)::int AS n FROM bunker.service_catalog`;
+      const sample = await sql`SELECT slug, name, base_price_ars, is_published FROM bunker.service_catalog LIMIT 10`;
+      const grants = await sql`SELECT has_table_privilege('bunker.service_catalog', 'SELECT') AS can_select`;
       return sendJson(response, 200, {
         debug: true,
         schemas: schemas.map((s) => s.schema_name),
         tables,
-        columns,
+        serviceCatalog: { rlsEnabled: rls[0]?.relrowsecurity ?? null, rowCount: count[0]?.n ?? null, sample, canSelect: grants[0]?.can_select ?? null },
       });
     }
     // Servicios reales: bunker.service_catalog + componentes de precio
