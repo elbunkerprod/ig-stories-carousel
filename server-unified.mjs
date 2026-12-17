@@ -125,6 +125,63 @@ async function handleServices(request, response, url) {
   }
 }
 
+async function handleCalendarEvents(request, response, url) {
+  const debug = url.searchParams.get("debug") === "1";
+  const cfg = dbSql();
+  if (!cfg) {
+    return sendJson(response, 200, {
+      source: "config",
+      events: [],
+      note: "BUNKER_DATABASE_URL no configurada",
+    });
+  }
+  try {
+    const { neon } = await import("@neondatabase/serverless");
+    const sql = neon(cfg.url);
+    if (debug) {
+      const schemas = await sql`SELECT schema_name FROM information_schema.schemata ORDER BY 1`;
+      const tables = await sql`SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('information_schema', 'pg_catalog') ORDER BY 1, 2`;
+      return sendJson(response, 200, {
+        debug: true,
+        schemas: schemas.map((s) => s.schema_name),
+        tables,
+      });
+    }
+    const year = parseInt(url.searchParams.get("year")) || new Date().getFullYear();
+    const posts = await sql`
+      SELECT 
+        p.id, p.titulo, p.caption, p.scheduled_at, p.servicio, p.off, p.estado,
+        p.tipo, p.media_url, p.ig_media_id,
+        s.name as servicio_nombre,
+        s.inclusions, s.exclusions
+      FROM bunker.posts p
+      LEFT JOIN bunker.service_catalog s ON s.slug = p.servicio
+      WHERE EXTRACT(YEAR FROM p.scheduled_at) = ${year}
+      ORDER BY p.scheduled_at ASC
+    `;
+    const events = posts.map((p) => {
+      const fecha = p.scheduled_at?.slice(0, 10);
+      const hoy = new Date().toISOString().slice(0, 10);
+      const manana = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      const svc = { id: p.servicio, nombre: p.servicio_nombre };
+      return {
+        ...p,
+        fecha,
+        is_today: p.scheduled_at?.slice(0, 10) === new Date().toISOString().slice(0, 10),
+        is_tomorrow: p.scheduled_at?.slice(0, 10) === new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+        is_past: p.scheduled_at?.slice(0, 10) < new Date().toISOString().slice(0, 10),
+        servicio: svc,
+        location: p.location || null,  // location/venue field from posts table
+        venue: p.venue || null,  // venue field if exists
+      };
+    });
+    return sendJson(response, 200, { source: "db", year, count: events.length, events });
+  } catch (error) {
+    console.error('[Calendar Events] Error:', error);
+    return sendJson(response, 500, { ok: false, error: error.message ?? "Error interno" });
+  }
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = resolve(__filename, "..");
 // En Vercel el archivo se bundlea dentro de /var/task/api, así que la raíz real
@@ -1478,6 +1535,10 @@ async function route(request, response) {
 
   if (pathname === "/api/services" && request.method === "GET") {
     return handleServices(request, response, url);
+  }
+
+  if (pathname === "/api/calendar-events" && request.method === "GET") {
+    return handleCalendarEvents(request, response, url);
   }
 
   // PWA: manifest + service worker en la raíz (scope /), assets bajo /pwa/ y /shared/

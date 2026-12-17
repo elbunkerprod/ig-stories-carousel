@@ -198,7 +198,7 @@ textarea{width:100%;box-sizing:border-box}
 .toggle-vista button.active{background:#ec4899;color:#fff;font-weight:700}
 .grid-mes{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
 .dow{text-align:center;font-size:11px;color:#737373;text-transform:uppercase;letter-spacing:.08em;padding:4px 0}
-.dia{position:relative;min-height:64px;background:#0d0d0f;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:6px;font-size:12px;color:#a3a3a3;transition:border-color .15s,background .15s,transform .15s}
+.dia{position:relative;min-height:64px;background:#0d0d0f;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:6px;font-size:12px;color:#a3a3a3;transition:border-color .15s,background .15s,transform .15s cubic-bezier(.2,.8,.2,1)}
 .dia.vacia{background:transparent;border-color:transparent}
 .dia.hoy{border-color:#ec4899}
 .dia.tiene-evento{cursor:pointer;background:#121215;color:#fafafa}
@@ -216,7 +216,12 @@ textarea{width:100%;box-sizing:border-box}
 .overlay-panel textarea,.overlay-panel input,.overlay-panel select{min-width:0;max-width:100%;box-sizing:border-box}
 .overlay-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .overlay-head strong{font-size:15px;text-transform:capitalize}
-@media (max-width:560px){.dia{min-height:48px;font-size:11px}.overlay-panel{width:100%;padding:10px}}`;
+@media (max-width:560px){.dia{min-height:48px;font-size:11px}.overlay-panel{width:100%;padding:10px}}
+.grid-mes{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px;transition:opacity .3s cubic-bezier(.2,.8,.2,1),transform .3s cubic-bezier(.2,.8,.2,1)}
+.grid-mes.salida{opacity:0;transform:translateX(-20px)}
+.grid-mes.entrada{opacity:1;transform:translateX(0)}
+.lista-vista{opacity:0;transform:translateX(20px);transition:opacity .3s cubic-bezier(.2,.8,.2,1),transform .3s cubic-bezier(.2,.8,.2,1)}
+.lista-vista.visible{opacity:1;transform:translateX(0)}`;
 
 const h = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
