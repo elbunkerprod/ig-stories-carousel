@@ -54,21 +54,32 @@ async function handleServices(request, response, url) {
         columns,
       });
     }
-    // Servicios reales: bunker.service_catalog (publicados) + componentes de precio
-    const catalog = await sql`
-      SELECT slug, name, base_price_ars, billing_unit, checkout_enabled,
-             included_hours, included_sessions, session_duration_minutes,
-             inclusions, exclusions, sort_order
-      FROM bunker.service_catalog
-      WHERE is_published = true
-      ORDER BY sort_order, name`;
+    // Servicios reales: bunker.service_catalog + componentes de precio
+    // ?all=1 incluye también los no publicados (útil para depurar)
+    const all = url.searchParams.get("all") === "1";
+    const catalog = all
+      ? await sql`
+          SELECT slug, name, base_price_ars, billing_unit, checkout_enabled, is_published,
+                 included_hours, included_sessions, session_duration_minutes,
+                 inclusions, exclusions, sort_order
+          FROM bunker.service_catalog
+          ORDER BY sort_order, name`
+      : await sql`
+          SELECT slug, name, base_price_ars, billing_unit, checkout_enabled, is_published,
+                 included_hours, included_sessions, session_duration_minutes,
+                 inclusions, exclusions, sort_order
+          FROM bunker.service_catalog
+          WHERE is_published = true
+          ORDER BY sort_order, name`;
     const components = await sql`
       SELECT service_id, label, kind, amount_ars, sort_order
       FROM bunker.service_catalog_price_components
       WHERE is_active = true
       ORDER BY sort_order`;
     // los componentes vienen por service_id (uuid); mapeamos uuid -> slug
-    const withIds = await sql`SELECT id, slug FROM bunker.service_catalog WHERE is_published = true`;
+    const withIds = all
+      ? await sql`SELECT id, slug FROM bunker.service_catalog`
+      : await sql`SELECT id, slug FROM bunker.service_catalog WHERE is_published = true`;
     const slugById = new Map(withIds.map((r) => [String(r.id), r.slug]));
     const compsByService = new Map();
     for (const c of components) {
@@ -81,6 +92,7 @@ async function handleServices(request, response, url) {
       id: s.slug,
       nombre: s.name,
       precio: Number(s.base_price_ars) || 0,
+      publicado: Boolean(s.is_published),
       moneda: "ARS",
       billingUnit: s.billing_unit ?? null,
       checkoutEnabled: Boolean(s.checkout_enabled),
