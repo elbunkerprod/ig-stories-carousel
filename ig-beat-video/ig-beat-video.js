@@ -843,11 +843,6 @@ export class BeatVideoComposer extends HTMLElement {
     // Safe guides (preview only)
     if(pv&&this.config.showSafe&&this.guides)this._drawSafeArea();
 
-    // Ticker: texto deslizante infinito (solo en preview, encima de todo)
-    if(pv){
-      this._drawTicker(t,fd);
-    }
-
     // Modals/Drawers (on top of everything)
     this._drawInfoModal(t,fd);
     this._drawCommentsDrawer(t,fd);
@@ -1468,26 +1463,6 @@ export class BeatVideoComposer extends HTMLElement {
     // Right limit
     ctx.strokeStyle="rgba(255,255,255,0.15)";ctx.strokeRect(L.safe.right,L.safe.top,1,L.safe.bottom-L.safe.top);
     ctx.setLineDash([]);ctx.letterSpacing="0px";ctx.restore();
-  }
-
-  _drawTicker(t,fd){
-    const ctx=this.ctx,{W,H}=this.layout;
-    const text="¿Buscas beatmaker? Podemos hacer un beat personalizado para tu proyecto  •  ";
-    const fontSize=16;
-    ctx.font=`400 ${fontSize}px ${SANS}`;
-    const textW=measure(ctx,text);
-    const y=92;
-    const speed=30;
-    const totalW=textW*3;
-    const pos=(t*speed)%totalW;
-    ctx.save();
-    ctx.globalAlpha=fd*0.9;
-    ctx.fillStyle=WHITE;
-    // Draw 3 copies for seamless loop
-    for(let i=0;i<3;i++){
-      ctx.fillText(text,-pos+i*totalW,y);
-    }
-    ctx.restore();
   }
 
   _amplitude(){if(!this._analyser)return 0;this._analyser.getByteTimeDomainData(this._timeData);let s=0;for(const v of this._timeData){const n=(v-128)/128;s+=n*n;}const r=Math.sqrt(s/this._timeData.length),t=clamp(r*3.4,0,1);this._amp+=(t-this._amp)*0.35;return this._amp;}
