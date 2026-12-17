@@ -260,7 +260,7 @@ function loadImage(src, useCors = true) {
 
 export class IgStoryComposer extends HTMLElement {
   static get observedAttributes() {
-    return ['headline', 'subline', 'cta', 'footer', 'web', 'brand', 'promo', 'promotext', 'linkarrow', 'imagezoom', 'imagebw', 'template', 'theme', 'ratio', 'image', 'payment', 'paymenttext', 'paymenturl'];
+    return ['headline', 'subline', 'cta', 'footer', 'web', 'brand', 'promo', 'promotext', 'linkarrow', 'imagezoom', 'imagebw', 'template', 'theme', 'ratio', 'image', 'payment', 'paymenttext', 'paymenturl', 'ctaUrl'];
   }
 
   constructor() {
@@ -276,6 +276,7 @@ export class IgStoryComposer extends HTMLElement {
       grain: true,
       guides: false,
       features: [],
+      ctaUrl: '',
     };
     this._assets = { image: null };
     this._grain = null;
@@ -387,6 +388,7 @@ export class IgStoryComposer extends HTMLElement {
       <label class="f">Título<textarea data-key="headline" rows="3" placeholder="Tu título"></textarea></label>
       <label class="f">Bajada<input type="text" data-key="subline" placeholder="Una línea de apoyo"></label>
       <label class="f">Botón / CTA<input type="text" data-key="cta" placeholder="Ver más"></label>
+      <label class="f">URL del CTA (Spotify, web, etc.)<input type="text" data-key="ctaUrl" placeholder="https://open.spotify.com/track/..."></label>
       <label class="f">Pie / handle<input type="text" data-key="footer" placeholder="@tu_cuenta"></label>
       <label class="f">Web<input type="text" data-key="web" placeholder="www.tusitio.com.ar"></label>
       <div class="row"><label class="f"><input type="checkbox" data-key="promo"> Cartelito promo al lado del título</label></div>
@@ -456,6 +458,9 @@ export class IgStoryComposer extends HTMLElement {
     this._initOffersUI();
     this.shadowRoot.addEventListener('change', e => this._onInput(e));
     this.shadowRoot.addEventListener('click', e => this._onClick(e));
+
+    // Click handler on canvas for CTA button navigation
+    this.refs.canvas.addEventListener('click', e => this._onCanvasClick(e));
 
     this.refs.imageFile.addEventListener('change', e => {
       const file = e.target.files?.[0];
@@ -850,6 +855,11 @@ export class IgStoryComposer extends HTMLElement {
       ctx.fillStyle = muted; drawLines(ctx, st.lines, S(90), subY, st.size * 1.28, 'left');
 
       if (s.cta) {
+        // If CTA is "Escuchar en Spotify" and no ctaUrl is set, try to use beat's spotifyUrl
+        let effectiveCtaUrl = s.ctaUrl || s.web;
+        if (s.cta === 'Escuchar en Spotify' && s.ctaUrl === '' && s.spotifyUrl) {
+          effectiveCtaUrl = s.spotifyUrl;
+        }
         ctx.font = `700 ${S(34)}px ${FONT}`;
         const bw = ctx.measureText(s.cta).width + S(120), bh = S(80), by = safeBottom - S(80);
         ctx.fillStyle = accent; roundRect(ctx, S(90), by, bw, bh, bh / 2); ctx.fill();

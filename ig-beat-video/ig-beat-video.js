@@ -72,12 +72,13 @@ const ASPECTS = {
     padButtonSize: 56,
     // Posiciones medidas sobre la interfaz de Reels (iPhone)
     speedX: 954,        // columna derecha, justo encima del "me gusta"
-    speedY: 960,
+    speedY: 1180,
     playY: 1070,        // bajado para dar aire a la línea de BPM/key
+    // muteY: 1180,        // ELIMINADO - no hace falta si pisa otras cosas
     // Bio arriba del waveform; bloque MP debajo, todo dentro de zona segura (≤1500)
     bioTop: 950,
     bioSize: 20,
-    mpPointsTop: 1230,
+    mpPointsTop: 1450,  // DEBAJO del botón MP (mpTop: 1330 + btnHeight 100 + gap)
     mpPointSize: 20,
     mpPointGap: 30,
     mpTop: 1330,
@@ -127,9 +128,10 @@ const ASPECTS = {
     speedX: 954,
     speedY: 700,
     playY: 780,
+    muteY: 880,         // más abajo del play/pause (era 850)
     bioTop: 615,
     bioSize: 16,
-    mpPointsTop: 840,
+    mpPointsTop: 1040,  // DEBAJO del botón MP (mpTop: 925 + btnHeight 92 + gap)
     mpPointSize: 17,
     mpPointGap: 26,
     mpTop: 925,
@@ -754,9 +756,7 @@ export class BeatVideoComposer extends HTMLElement {
         this.playing=false;
       }
     }
-    else if(id==="mute"){this._toggleMute();}
     else if(id==="fast"){const v=2;a.preservesPitch=false;a.playbackRate=a.playbackRate===v?1:v;}
-    else if(id==="mute")this._toggleMute();
     else if(id==="info")this._toggleInfo();
     else if(id==="like")this._toggleLike();
     else if(id==="comments")this._toggleComments();
@@ -764,7 +764,6 @@ export class BeatVideoComposer extends HTMLElement {
   }
 
   // Hit test methods for new controls
-  _hitTestMute(x,y){const L=this.layout;const cx=L.W/2;const cy=L.muteY??L.padCenterY-120;const r=28;return Math.hypot(x-cx,y-cy)<=28;}
   _hitTestPlay(x,y){const L=this.layout;const cx=L.W/2;const cy=L.playY??L.padCenterY;const r=L.playY?44:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
   _hitTestSpeed(x,y){const L=this.layout;const cx=L.speedX??L.padRightX;const cy=L.speedY??L.padCenterY;const r=L.speedY?44:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
   _hitTestInfo(x,y){const L=this.layout;const cx=L.W-80;const cy=80;const r=24;return Math.hypot(x-cx,y-cy)<=24;}
@@ -798,8 +797,8 @@ export class BeatVideoComposer extends HTMLElement {
       if(this._infoOpen && this._hitTestInfoClose(x,y)){this._toggleInfo();return;}
       if(this._commentsOpen && this._hitTestCommentsClose(x,y)){this._toggleComments();return;}
       // Check new controls first
-      if(this._hitTestMute(x,y)){this._toggleMute();return;}
       if(this._hitTestPlay(x,y)){this.press("play");return;}
+      if(this._hitTestSpeed(x,y)){this.press("fast");return;}
       if(this._hitTestLike(x,y)){this._toggleLike();return;}
       if(this._hitTestComment(x,y)){this._toggleComments();return;}
       if(this._hitTestShare(x,y)){this._triggerShare();return;}
@@ -817,7 +816,7 @@ export class BeatVideoComposer extends HTMLElement {
       const b=this._padButtons().find(b=>Math.hypot(x-b.x,y-b.y)<=b.r*1.15 && !b.visualOnly);
       if(b)this.press(b.id);
     });
-    const keys={Space:"play",KeyX:"play",ArrowRight:"fast",KeyM:"mute",KeyL:"like",KeyC:"comments",KeyS:"share"};
+    const keys={Space:"play",KeyX:"play",ArrowRight:"fast",KeyL:"like",KeyC:"comments",KeyS:"share"};
     window.addEventListener("keydown",e=>{
       const id=keys[e.code];
       if(!id||!this.beat||e.repeat||e.target.closest?.("input,select,textarea,button,a"))return;
@@ -1217,8 +1216,8 @@ export class BeatVideoComposer extends HTMLElement {
     const L=this.layout;
     const r=L.padButtonSize/2;
     return [
-      {id:"mute",sym:"mute",x:L.padCenterX,y:L.muteY??L.padCenterY-120,r:28,label:"mutear",visualOnly:true},
       {id:"play",sym:"pause",x:L.padCenterX,y:L.playY??L.padCenterY,r:L.playY?44:r,label:L.playY?"":"play / pausa"},
+      {id:"fast",sym:"forward",x:L.speedX??L.padRightX,y:L.speedY??L.padCenterY,r:L.speedY?44:r,label:"MANTENER",visualOnly:true},
     ];
   }
 
@@ -1239,25 +1238,7 @@ export class BeatVideoComposer extends HTMLElement {
       ctx.lineWidth=2.5;ctx.strokeStyle=`rgba(255,255,255,${0.55*baseAlpha})`;ctx.stroke();
       ctx.strokeStyle=on?BLACK:WHITE;ctx.globalAlpha=baseAlpha;ctx.lineWidth=Math.max(2,k*0.3);ctx.beginPath();
       // Draw symbol inside button
-      if(b.sym==="info"){
-        // Info "i" circle
-        ctx.fillStyle=on?BLACK:WHITE;
-        ctx.font=`bold ${Math.round(k*1.5)}px Arial`;
-        ctx.textAlign="center";ctx.textBaseline="middle";
-        ctx.fillText("i",b.x,b.y+1);
-      }else if(b.sym==="mute"){
-        // Mute: speaker with slash
-        ctx.fillStyle=on?BLACK:WHITE;
-        ctx.font=`bold ${Math.round(k*1.2)}px Arial`;
-        ctx.textAlign="center";ctx.textBaseline="middle";
-        ctx.fillText("🔇",b.x,b.y+1);
-      }else if(b.sym==="forward"){
-        // Fast forward: text "2x" instead of icon
-        ctx.fillStyle=on?BLACK:WHITE;
-        ctx.font=`bold ${Math.round(k*1.3)}px Arial`;
-        ctx.textAlign="center";ctx.textBaseline="middle";
-        ctx.fillText("2x",b.x,b.y+1);
-      }else if(b.sym==="pause"){
+      if(b.sym==="pause"){
         // Pause: two vertical bars (better proportions)
         const barWidth = Math.max(3, k*0.35);
         const barHeight = r*1.0;
@@ -1265,6 +1246,12 @@ export class BeatVideoComposer extends HTMLElement {
         ctx.fillStyle=on?BLACK:WHITE;
         ctx.fillRect(b.x-barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
         ctx.fillRect(b.x+barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
+      }else if(b.sym==="forward"){
+        // Fast forward: "2x" text in circle (Instagram Reels style)
+        ctx.fillStyle=on?BLACK:WHITE;
+        ctx.font=`bold ${Math.round(k*1.1)}px Arial, "Segoe UI", system-ui, sans-serif`;
+        ctx.textAlign="center";ctx.textBaseline="middle";
+        ctx.fillText("2x",b.x,b.y+1);
       }else{
         // Fallback
         ctx.moveTo(b.x-k*0.85,b.y-k*0.85);ctx.lineTo(b.x+k*0.85,b.y+k*0.85);
@@ -1272,8 +1259,21 @@ export class BeatVideoComposer extends HTMLElement {
         ctx.stroke();
       }
       ctx.stroke();ctx.globalAlpha=baseAlpha;
-      ctx.fillStyle=LIGHT;ctx.font=`500 ${this.layout.H>1500?22:18}px ${SANS}`;ctx.textBaseline="middle";
-      ctx.textAlign="center";ctx.fillText(b.label,b.x,b.y+b.r+22);
+      
+      // Label below button - for fast button, show "2x" + "MANTENER" on two lines
+      ctx.fillStyle=LIGHT;
+      const labelSize = this.layout.H>1500 ? 18 : 15;
+      ctx.font=`500 ${labelSize}px ${SANS}`;
+      ctx.textBaseline="top";
+      ctx.textAlign="center";
+      if(b.id==="fast"){
+        // Two-line label: "2x" on first line, "MANTENER" on second
+        const lineH = Math.round(labelSize * 1.2);
+        ctx.fillText("2x", b.x, b.y + b.r + 8);
+        ctx.fillText("MANTENER", b.x, b.y + b.r + 8 + lineH);
+      }else{
+        ctx.fillText(b.label, b.x, b.y + b.r + 12);
+      }
     }
     ctx.restore();
   }

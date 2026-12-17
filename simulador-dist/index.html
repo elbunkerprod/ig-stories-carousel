@@ -1,4 +1,452 @@
 <!doctype html>
-<html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>El Búnker · Instagram Simulator</title>  <script type="module" crossorigin src="./assets/index-DqaAX7ev.js"></script>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>El Búnker · Instagram Simulator</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <style>
+    @font-face {
+      font-family: "VertigoFLF";
+      src: url("/ig-story/fonts/VertigoFLF-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "EastHallow";
+      src: url("/ig-story/fonts/easthallow.woff") format("woff");
+      font-display: swap;
+    }
+
+    :root {
+      --black: #090909;
+      --panel: #0d0d0f;
+      --panel-2: #121215;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.18);
+      --white: #fafafa;
+      --light: #a3a3a3;
+      --accent: #ec4899;
+      --ok: #34d399;
+      --error: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--black);
+      color: var(--white);
+      font-family: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+    }
+
+    body {
+      background:
+        radial-gradient(900px 500px at 80% -10%, rgba(236, 72, 153, 0.08), transparent 60%),
+        radial-gradient(700px 500px at 0% 100%, rgba(93, 63, 211, 0.07), transparent 60%),
+        var(--black);
+    }
+
+    #root {
+      min-height: 100vh;
+    }
+
+    /* Loading state matching design system */
+    .simulator-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 16px;
+      padding: 24px;
+    }
+
+    .simulator-loading .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+    }
+
+    .simulator-loading .brand strong {
+      font-family: "VertigoFLF", "Segoe UI", sans-serif;
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .simulator-loading .brand span {
+      color: var(--light);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+    }
+
+    .simulator-loading .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid var(--line);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    .simulator-loading p {
+      color: var(--light);
+      font-size: 13px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Topbar for any static header the app might render */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 26px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(9, 9, 9, 0.78);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand strong {
+      font-family: "VertigoFLF", "Segoe UI", sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .brand span {
+      color: var(--light);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: var(--light);
+      font-size: 12px;
+    }
+
+    .top-right a {
+      text-decoration: none;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 7px 13px;
+      color: var(--white);
+      transition: border-color 0.18s ease;
+    }
+
+    .top-right a:hover {
+      border-color: var(--line-strong);
+    }
+
+    .menu-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      width: 40px;
+      height: 40px;
+      padding: 8px;
+      justify-content: center;
+      align-items: center;
+      background: transparent;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s;
+    }
+
+    .menu-btn:hover {
+      border-color: var(--line-strong);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .menu-btn span {
+      display: block;
+      width: 20px;
+      height: 2px;
+      background: var(--white);
+      border-radius: 2px;
+      transition: transform 0.2s, opacity 0.2s;
+    }
+
+    .menu-panel {
+      position: fixed;
+      top: 56px;
+      right: 12px;
+      z-index: 200;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 8px;
+      min-width: 200px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+      transform: translateX(120%);
+      opacity: 0;
+      visibility: hidden;
+      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s, visibility 0.2s;
+    }
+
+    .menu-panel.open {
+      transform: translateX(0);
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .menu-panel a {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      color: var(--white);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .menu-panel a:hover {
+      background: rgba(236, 72, 153, 0.12);
+      color: var(--accent);
+    }
+
+    .menu-panel a.active {
+      background: rgba(236, 72, 153, 0.18);
+      color: var(--accent);
+    }
+
+    /* Button styles for any static buttons */
+    button,
+    .btn,
+    .download {
+      font: inherit;
+      border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      background: var(--panel-2);
+      color: var(--white);
+      padding: 10px 16px;
+      cursor: pointer;
+      transition:
+        border-color 0.18s ease,
+        background 0.18s ease,
+        transform 0.1s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    button:hover,
+    .btn:hover,
+    .download:hover {
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+
+    button:active,
+    .btn:active,
+    .download:active {
+      transform: scale(0.985);
+    }
+
+    button:disabled,
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary,
+    .btn.primary,
+    .download {
+      background: var(--white);
+      border-color: var(--white);
+      color: var(--black);
+      font-weight: 700;
+    }
+
+    /* Form input styles */
+    .field input,
+    .field select,
+    .field textarea,
+    input,
+    select,
+    textarea {
+      width: 100%;
+      min-height: 38px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: #08080a;
+      color: var(--white);
+      padding: 0 12px;
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus,
+    input:focus,
+    select:focus,
+    textarea:focus {
+      border-color: rgba(236, 72, 153, 0.6);
+      background: #0a0a0d;
+    }
+
+    /* Panel styles */
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 22%), var(--panel);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 15px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--light);
+    }
+
+    /* Status styles */
+    .status {
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--light);
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 8px 12px;
+    }
+
+    .status:empty {
+      display: none;
+    }
+
+    .status[data-kind="ok"] {
+      color: var(--ok);
+      border-color: rgba(52, 211, 153, 0.22);
+      background: rgba(52, 211, 153, 0.05);
+    }
+
+    .status[data-kind="error"] {
+      color: var(--error);
+      border-color: rgba(248, 113, 113, 0.25);
+      background: rgba(248, 113, 113, 0.06);
+    }
+
+    .status[data-kind="rec"] {
+      color: #f9a8d4;
+      border-color: rgba(236, 72, 153, 0.3);
+      background: rgba(236, 72, 153, 0.07);
+    }
+
+    @media (max-width: 780px) {
+      .topbar {
+        padding: 14px 16px;
+      }
+      .brand span,
+      .top-right span {
+        display: none;
+      }
+      .menu-btn {
+        width: 36px;
+        height: 36px;
+      }
+      .top-right a {
+        padding: 6px 12px;
+        font-size: 11px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .topbar {
+        padding: 12px 16px;
+        gap: 8px;
+      }
+      .brand strong {
+        font-size: 22px;
+      }
+      .menu-btn {
+        width: 36px;
+        height: 36px;
+      }
+      .top-right a {
+        padding: 6px 12px;
+        font-size: 11px;
+      }
+    }
+  </style>
+  <!-- Preload fonts for faster rendering -->
+  <link rel="preload" href="/ig-story/fonts/VertigoFLF-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/ig-story/fonts/easthallow.woff" as="font" type="font/woff" crossorigin>
+</head>
+<body>
+  <!-- Loading state shown before React app mounts -->
+  <div class="simulator-loading" id="loadingOverlay" aria-live="polite">
+    <div class="brand">
+      <strong>El B<span style="font-family:'Segoe UI',system-ui,sans-serif;">ú</span>nker</strong>
+      <span>Simulator</span>
+    </div>
+    <div class="spinner" aria-hidden="true"></div>
+    <p>Cargando simulador...</p>
+  </div>
+
+  <div id="root"></div>
+
+  <script type="module" crossorigin src="./assets/index-DqaAX7ev.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-DsPsuhKo.css">
-</head><body><div id="root"></div></body></html>
+  <script>
+    // Hide loading overlay once React app mounts
+    const root = document.getElementById('root');
+    const loading = document.getElementById('loadingOverlay');
+    const observer = new MutationObserver(() => {
+      if (root.children.length > 0) {
+        loading.style.display = 'none';
+        observer.disconnect();
+      }
+    });
+    observer.observe(root, { childList: true });
+    // Fallback timeout
+    setTimeout(() => { loading.style.display = 'none'; }, 3000);
+  </script>
+</body>
+</html>

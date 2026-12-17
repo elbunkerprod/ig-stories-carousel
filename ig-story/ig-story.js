@@ -260,7 +260,7 @@ function loadImage(src, useCors = true) {
 
 export class IgStoryComposer extends HTMLElement {
   static get observedAttributes() {
-    return ['headline', 'subline', 'cta', 'footer', 'web', 'brand', 'promo', 'promotext', 'linkarrow', 'imagezoom', 'imagebw', 'template', 'theme', 'ratio', 'image'];
+    return ['headline', 'subline', 'cta', 'footer', 'web', 'brand', 'promo', 'promotext', 'linkarrow', 'imagezoom', 'imagebw', 'template', 'theme', 'ratio', 'image', 'ctaUrl'];
   }
 
   constructor() {
@@ -276,6 +276,7 @@ export class IgStoryComposer extends HTMLElement {
       grain: true,
       guides: false,
       features: [],
+      ctaUrl: '',
     };
     this._assets = { image: null };
     this._grain = null;
@@ -388,6 +389,7 @@ export class IgStoryComposer extends HTMLElement {
       <label class="f">Título<textarea data-key="headline" rows="3" placeholder="Tu título"></textarea></label>
       <label class="f">Bajada<input type="text" data-key="subline" placeholder="Una línea de apoyo"></label>
       <label class="f">Botón / CTA<input type="text" data-key="cta" placeholder="Ver más"></label>
+      <label class="f">URL del CTA (Spotify, web, etc.)<input type="text" data-key="ctaUrl" placeholder="https://open.spotify.com/track/..."></label>
       <label class="f">Pie / handle<input type="text" data-key="footer" placeholder="@tu_cuenta"></label>
       <label class="f">Web<input type="text" data-key="web" placeholder="www.tusitio.com.ar"></label>
       <div class="row"><label class="f"><input type="checkbox" data-key="promo"> Cartelito promo al lado del título</label></div>
@@ -454,6 +456,9 @@ export class IgStoryComposer extends HTMLElement {
     this._initOffersUI();
     this.shadowRoot.addEventListener('change', e => this._onInput(e));
     this.shadowRoot.addEventListener('click', e => this._onClick(e));
+
+    // Click handler on canvas for CTA button navigation
+    this.refs.canvas.addEventListener('click', e => this._onCanvasClick(e));
 
     this.refs.imageFile.addEventListener('change', e => {
       const file = e.target.files?.[0];
@@ -582,6 +587,69 @@ export class IgStoryComposer extends HTMLElement {
         this.refs.imageUrl.value = text.trim();
         this._loadImage(text.trim());
       } catch { this._status('Pegá la URL en el campo y tocá "Usar URL"', 'err'); }
+    }
+  }
+
+  _onCanvasClick(e) {
+    const s = this.state;
+    const ctx = this.refs.canvas.getContext('2d');
+    const rect = this.refs.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const h = s.ratio === '4:5' ? 1350 : 1920;
+    const k = h / 1920;
+    const S = v => v * k;
+
+    // Determine the effective CTA URL: use ctaUrl if set, otherwise fallback to web
+    // If CTA is "Escuchar en Spotify" and no ctaUrl is set, try to use beat's spotifyUrl
+    let effectiveCtaUrl = s.ctaUrl || s.web;
+    if (s.cta === 'Escuchar en Spotify' && s.ctaUrl === '' && s.spotifyUrl) {
+      effectiveCtaUrl = s.spotifyUrl;
+    }
+
+    if (s.template === 'editorial' && s.cta && effectiveCtaUrl) {
+      const safeBottom = h - S(350);
+      ctx.font = `700 ${S(34)}px ${FONT}`;
+      const bw = ctx.measureText(s.cta).width + S(120);
+      const bh = S(80);
+      const by = safeBottom - S(80);
+      const bx = S(90);
+      if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) {
+        window.open(effectiveCtaUrl, '_blank', 'noopener,noreferrer');
+      }
+    }
+    if (s.template === 'impacto' && s.cta && effectiveCtaUrl) {
+      ctx.font = `700 ${S(38)}px ${FONT}`;
+      const bw = ctx.measureText(s.cta).width + S(120);
+      const bh = S(90);
+      const by = S(1320);
+      const bx = W / 2 - bw / 2;
+      if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) {
+        window.open(effectiveCtaUrl, '_blank', 'noopener,noreferrer');
+      }
+    }
+    if (s.template === 'servicio-precio' && s.cta && effectiveCtaUrl) {
+      // The CTA in servicio-precio is "Enviar mensaje" button
+      const btnW = S(260), btnH = S(56);
+      const btnX = W/2 - btnW/2;
+      const boxH = S(110);
+      const boxY = h - S(220) - boxH;
+      const btnY = boxY + boxH - btnH - S(16);
+      if (x >= btnX && x <= btnX + btnW && y >= btnY && y <= btnY + btnH) {
+        window.open(effectiveCtaUrl, '_blank', 'noopener,noreferrer');
+      }
+    }
+    if (s.template === 'minimal' && s.cta && effectiveCtaUrl) {
+      // Minimal template: CTA is text at bottom left, no button background
+      // Click area around the CTA text
+      ctx.font = `700 ${S(36)}px ${FONT}`;
+      const cw = ctx.measureText(s.cta).width;
+      const cx = S(90);
+      const cy = safeBottom - S(75);
+      const ch = S(48);
+      if (x >= cx && x <= cx + cw && y >= cy - ch/2 && y <= cy + ch/2) {
+        window.open(effectiveCtaUrl, '_blank', 'noopener,noreferrer');
+      }
     }
   }
 
