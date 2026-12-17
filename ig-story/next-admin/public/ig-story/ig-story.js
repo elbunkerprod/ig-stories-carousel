@@ -69,7 +69,7 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
   const features = Array.isArray(s?.desglose)
     ? s.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio, moneda)}`)
     : (Array.isArray(s?.caracteristicas) ? s.caracteristicas : (s?.inclusions || [])).slice(0, 4);
-  const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', ratio: '4:5', headline: p.nombre, precioLine: '', features };
+  const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', headline: p.nombre, precioLine: '', features };
   if (variante === 'cuota') { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + legal; }
   else if (variante === 'contado') { out.precioLine = p.contado; out.subline = packLine + (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`; }
   else { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + `Bono incluido. ${legal}`; }

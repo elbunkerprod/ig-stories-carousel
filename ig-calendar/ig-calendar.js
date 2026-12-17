@@ -141,7 +141,7 @@ export function plantillaDe(post) {
     : '';
   // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
   const out = { headline: post.titulo, subline: post.caption, cta: base?.cta || 'Escribinos',
-    promo: false, promoText: '', template: 'editorial', ratio: '4:5', precio: p, precioLine: '',
+    promo: false, promoText: '', template: 'editorial', precio: p, precioLine: '',
     features: Array.isArray(svc?.desglose)
       ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
       : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4) };
