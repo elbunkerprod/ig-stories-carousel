@@ -58,32 +58,32 @@ const PROJECTS = {
   video: {
     name: "Crear Video",
     short: "Video",
-    icon: "ðŸŽ¬",
+    icon: "🎬",
     path: "ig-beat-video",
     index: "index.html",
     script: "app.js",
     aspect: "9:16",
-    description: "Reels 9:16 Â· WebCodecs Â· MP4 offline",
+    description: "Reels 9:16 · WebCodecs · MP4 offline",
   },
   historia: {
     name: "Crear Historia",
     short: "Historia",
-    icon: "ðŸ“±",
+    icon: "📱",
     path: "ig-story",
     index: "index.html",
     script: "ig-story.js",
     aspect: "9:16",
-    description: "Stories 9:16 Â· PNG export",
+    description: "Stories 9:16 · PNG export",
   },
   feed: {
     name: "Crear Feed",
     short: "Feed",
-    icon: "ðŸ–¼ï¸",
+    icon: "🖼️",
     path: "ig-carousel",
     index: "index.html",
     script: "ig-carousel.js",
     aspect: "4:5",
-    description: "Carousel 4:5 Â· PNG por slide",
+    description: "Carousel 4:5 · PNG por slide",
   },
 };
 
@@ -1033,6 +1033,25 @@ async function route(request, response) {
 
   if (pathname === "/api/mercadopago-logo" && request.method === "GET") {
     return handleMercadoPagoLogo(request, response, url);
+  }
+
+  if (pathname.startsWith("/lib/mp4-muxer.esm.js") && request.method === "GET") {
+    const muxerPath = join(ROOT, "ig-beat-video", "mp4-muxer.esm.js");
+    try {
+      const info = await stat(muxerPath);
+      if (!info.isFile()) return sendError(response, 404, "MP4 Muxer no encontrado.");
+      const buffer = await readFile(muxerPath);
+      response.writeHead(200, {
+        "content-type": "application/javascript; charset=utf-8",
+        "content-length": buffer.length,
+        "cache-control": "no-cache, no-store, must-revalidate",
+        "access-control-allow-origin": "*",
+      });
+      response.end(buffer);
+    } catch {
+      sendError(response, 404, "MP4 Muxer no encontrado.");
+    }
+    return;
   }
 
   if (pathname === "/api/render-offline" && request.method === "POST") {
