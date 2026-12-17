@@ -25,20 +25,20 @@ const FECHAS = [
 function generar(year) {
   const out = [];
   const add = (fecha, titulo, texto, servicio = '', tipo = 'fecha') => out.push({
-    id: `-`, scheduled_at: `T18:00:00-03:00`, tipo, titulo,
+    id: `${fecha}-${titulo}`, scheduled_at: `${fecha}T18:00:00-03:00`, tipo, titulo,
     caption: texto, servicio, off: 0, estado: 'borrador', media_url: '', ig_media_id: null,
   });
   for (const [md, titulo, texto, servicio, antes] of FECHAS) {
-    add(`-`, titulo, texto, servicio);
+    add(`${year}-${md}`, titulo, texto, servicio);
     if (antes) {
-      const d = new Date(`-T12:00Z`);
+      const d = new Date(`${year}-${md}T12:00Z`);
       d.setUTCDate(d.getUTCDate() - antes);
-      add(d.toISOString().slice(0, 10), `Anticipo: `, `Se viene .`);
+      add(d.toISOString().slice(0, 10), `Anticipo: ${titulo}`, `Se viene ${titulo}.`);
     }
   }
   for (let m = 1; m <= 12; m++) {
     const dia = m === 11 ? '05' : '01';
-    add(`--`, 'Agenda abierta', 'Abrimos la agenda del mes.', PACK, 'agenda');
+    add(`${year}-${String(m).padStart(2, '0')}-${dia}`, 'Agenda abierta', 'Abrimos la agenda del mes.', PACK, 'agenda');
   }
   return out;
 }
@@ -81,19 +81,19 @@ export function plantillaDe(post) {
     promo: false, promoText: '', template: 'editorial', ratio: '4:5', precio: p };
   if (!p) return out;
   // Si hay cuotas, siempre van juntos: contado, cuotas, total y CFTEA.
-  const legal = `Contado  ·  cuotas de  · Total  · CFTEA %`;
+  const legal = `Contado ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
   if (v === 'cuota') {
-    out.headline = ` cuotas de `;
-    out.subline = `. `;
+    out.headline = `${p.cuotas} cuotas de ${p.cuota}`;
+    out.subline = `${p.servicio}. ${legal}`;
   } else if (v === 'contado') {
-    out.headline = ` `;
-    out.subline = p.off ? `Antes . ` : legal;
+    out.headline = `${p.servicio} ${p.contado}`;
+    out.subline = p.off ? `Antes ${p.antes}. ${legal}` : legal;
   } else {
     out.headline = post.bono || 'Portada incluida';
-    out.subline = `Con tu . `;
+    out.subline = `Con tu ${p.servicio}. ${legal}`;
   }
   out.promo = Boolean(p.off);
-  out.promoText = p.off ? `% OFF` : '';
+  out.promoText = p.off ? `${p.off}% OFF` : '';
   return out;
 }
 
@@ -158,7 +158,7 @@ class IgCalendar extends HTMLElement {
     const data = this.posts.map((p) => ({ ...p, plantilla: plantillaDe(p) }));
     const a = h('a', {
       href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })),
-      download: `calendario-.json`,
+      download: `calendario-${this.year}.json`,
     });
     a.click();
     URL.revokeObjectURL(a.href);
@@ -174,14 +174,14 @@ class IgCalendar extends HTMLElement {
     const variante = h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
       ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent })));
     variante.value = p.variante || 'cuota';
-    const numero = (campo, texto) => h('label', {}, ` `, h('input', { type: 'number', min: 0, value: p[campo] || 0,
+    const numero = (campo, texto) => h('label', {}, `${texto} `, h('input', { type: 'number', min: 0, value: p[campo] || 0,
       onchange: (e) => cambiar({ [campo]: Number(e.target.value) || 0 }) }));
     const vista = plantillaDe(p);
     return h('article', { className: p.tipo },
       h('strong', { textContent: p.titulo }),
       h('div', { className: 'row' },
         h('input', { type: 'datetime-local', ariaLabel: 'Fecha', value: p.scheduled_at.slice(0, 16),
-          onchange: (e) => e.target.value && cambiar({ scheduled_at: `:00-03:00` }) }),
+          onchange: (e) => e.target.value && cambiar({ scheduled_at: `${e.target.value}:00-03:00` }) }),
         select,
         h('input', { type: 'number', min: 0, max: 90, value: p.off, ariaLabel: '% de descuento',
           onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
@@ -198,13 +198,13 @@ class IgCalendar extends HTMLElement {
   }
 
   render() {
-    const mm = `-`;
+    const mm = `${this.year}-${String(this.mes + 1).padStart(2, '0')}`;
     const nombre = new Date(this.year, this.mes, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
     const mover = (n) => { this.mes = (this.mes + n + 12) % 12; this.render(); };
     const resumen = Object.entries(VARIANTES).map(([k, nombreV]) => {
       const de = this.posts.filter((p) => p.servicio && (p.variante || 'cuota') === k);
       const total = (c) => de.reduce((t, p) => t + (p[c] || 0), 0);
-      return `:  consultas,  ventas`;
+      return `${nombreV}: ${total('consultas')} consultas, ${total('ventas')} ventas`;
     }).join(' | ');
     this.shadowRoot.replaceChildren(
       h('style', { textContent: CSS }),
