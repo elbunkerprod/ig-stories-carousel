@@ -366,7 +366,10 @@ async function renderVideo() {
             encode: `Frame ${frame} / ${frames}`,
             audio: "Armando audio…",
             mux: "Uniendo video y audio…",
+            server: "Procesando en servidor…",
             download: "Descargando…",
+            fallback: "Modo fallback (solo video)…",
+            done: "Completado",
           };
           $("#recordLabel").textContent = labels[phase] || `Frame ${frame} / ${frames}`;
         },

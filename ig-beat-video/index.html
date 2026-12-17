@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="es-AR">
 <head>
   <meta charset="utf-8" />
@@ -614,7 +614,7 @@
       border-radius: 6px;
       padding: 6px 8px;
       max-width: 100%;
-      overflow-wrap: anywhere.
+      overflow-wrap: anywhere;
     }
 
     .result .warning {
@@ -679,7 +679,7 @@
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap.
+      white-space: nowrap;
     }
 
     fieldset {
@@ -781,54 +781,54 @@
     }
 
     .switch {
-      display: flex.
-      align-items: center.
-      justify-content: space-between.
-      gap: 12px.
-      padding: 7px 0.
-      font-size: 12px.
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 0;
+      font-size: 12px;
     }
 
     .switch span {
-      color: var(--white).
+      color: var(--white);
     }
 
     .switch input {
-      appearance: none.
-      width: 34px.
-      height: 19px.
-      border-radius: 999px.
-      background: #242428.
-      border: 1px solid var(--line-strong).
-      position: relative.
-      cursor: pointer.
-      flex: none.
-      transition: background 0.18s ease.
-      margin: 0.
+      appearance: none;
+      width: 34px;
+      height: 19px;
+      border-radius: 999px;
+      background: #242428;
+      border: 1px solid var(--line-strong);
+      position: relative;
+      cursor: pointer;
+      flex: none;
+      transition: background 0.18s ease;
+      margin: 0;
     }
 
     .switch input::after {
-      content: "".
-      position: absolute.
-      top: 2px.
-      left: 2px.
-      width: 13px.
-      height: 13px.
-      border-radius: 50%.
-      background: var(--light).
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--light);
       transition:
         transform 0.18s ease,
-        background 0.18s ease.
+        background 0.18s ease;
     }
 
     .switch input:checked {
-      background: rgba(236, 72, 153, 0.35).
-      border-color: rgba(236, 72, 153, 0.7).
+      background: rgba(236, 72, 153, 0.35);
+      border-color: rgba(236, 72, 153, 0.7);
     }
 
     .switch input:checked::after {
-      transform: translateX(15px).
-      background: var(--white).
+      transform: translateX(15px);
+      background: var(--white);
     }
 
     .note {
@@ -854,28 +854,32 @@
     }
 
     .top-right .dot {
-      width: 6px.
-      height: 6px.
-      border-radius: 50%.
-      background: var(--ok).
-      display: inline-block.
-      margin-right: 6px.
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+      display: inline-block;
+      margin-right: 6px;
     }
 
     @media (max-width: 1180px) {
       .app {
-        grid-template-columns: 260px minmax(0, 1fr).
+        grid-template-columns: 260px minmax(0, 1fr);
       }
 
       .controls {
-        grid-column: 1 / -1.
-        display: grid.
-        grid-template-columns: repeat(2, minmax(0, 1fr)).
-        max-height: none.
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-height: none;
       }
 
       .beat-summary {
-        grid-column: 1 / -1.
+        grid-column: 1 / -1;
+      }
+
+      .details-section {
+        grid-column: 1 / -1;
       }
     }
 
@@ -888,218 +892,239 @@
 
     @media (max-width: 780px) {
       .topbar {
-        padding: 14px 16px.
+        padding: 14px 16px;
       }
 
       .brand span,
       .top-right span {
-        display: none.
+        display: none;
       }
 
       .app {
-        grid-template-columns: minmax(0, 1fr).
-        padding: 14px 12px 36px.
-        gap: 12px.
+        grid-template-columns: minmax(0, 1fr);
+        padding: 14px 12px 36px;
+        gap: 12px;
       }
 
       .stage {
-        order: -1.
+        order: -1;
+      }
+
+      .details-section {
+        order: 0;
+        margin-top: 0;
+        padding: 12px;
       }
 
       .beat-list {
-        max-height: 260px.
+        max-height: 260px;
       }
 
       .controls {
-        grid-template-columns: minmax(0, 1fr).
-        max-height: none.
+        grid-template-columns: minmax(0, 1fr);
+        max-height: none;
       }
 
       .stage-frame {
-        width: min(340px, 100%).
+        width: min(340px, 100%);
       }
 
       .actions {
-        flex-direction: column.
-        align-items: stretch.
-        gap: 8px.
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
       }
 
       .actions button,
       .actions .download {
-        width: 100%.
-        justify-content: center.
-      }
-
-      .details-section {
-        margin-top: 16px.
-        padding: 12px.
+        width: 100%;
+        justify-content: center;
       }
 
       .details-section .switch {
-        padding: 10px 0.
-        font-size: 13px.
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 10px 0;
+        font-size: 13px;
+      }
+
+      .details-section .switch input {
+        width: 100%;
+        margin-left: 0;
+      }
+
+      .field-row {
+        grid-template-columns: 1fr;
       }
 
       .status {
-        font-size: 11px.
-        padding: 6px 10px.
+        font-size: 11px;
+        padding: 6px 10px;
       }
 
       .panel-head h2 {
-        font-size: 10px.
+        font-size: 10px;
       }
 
       .beat-summary h3 {
-        font-size: 14px.
+        font-size: 14px;
       }
 
       .beat-summary p {
-        font-size: 12px.
+        font-size: 12px;
       }
 
       .controls > fieldset {
-        padding: 12px 14px.
+        padding: 12px 14px;
       }
 
       legend {
-        font-size: 10px.
+        font-size: 10px;
       }
     }
 
     @media (max-width: 480px) {
       .topbar {
-        padding: 12px 16px.
-        gap: 8px.
-        flex-wrap: wrap.
+        padding: 12px 16px;
+        gap: 8px;
+        flex-wrap: wrap;
       }
 
       .brand strong {
-        font-size: 22px.
+        font-size: 22px;
       }
 
       .menu-btn {
-        width: 36px.
-        height: 36px.
+        width: 36px;
+        height: 36px;
       }
 
       .top-right a {
-        padding: 6px 12px.
-        font-size: 11px.
+        padding: 6px 12px;
+        font-size: 11px;
       }
 
       .stage-frame {
-        width: 100%.
-        max-width: 100%.
+        width: 100%;
+        max-width: 100%;
+      }
+
+      .details-section {
+        padding: 12px;
       }
 
       .details-section .switch {
-        flex-direction: column.
-        align-items: flex-start.
-        gap: 8px.
-        padding: 10px 0.
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 10px 0;
       }
 
       .details-section .switch input {
-        width: 100%.
-        margin-left: 0.
+        width: 100%;
+        margin-left: 0;
+      }
+
+      .field-row {
+        grid-template-columns: 1fr;
       }
 
       .controls > fieldset {
-        padding: 12px 14px.
+        padding: 12px 14px;
       }
 
       .beat-summary {
-        padding: 14px.
+        padding: 14px;
       }
 
       .panel {
-        padding: 0.
-        margin-bottom: 12px.
+        padding: 0;
+        margin-bottom: 12px;
       }
 
       .panel-head {
-        padding: 12px 16px.
+        padding: 12px 16px;
       }
 
       .search {
-        padding: 12px 16px.
+        padding: 12px 16px;
       }
 
       .beat-list {
-        padding: 8px.
-        max-height: 300px.
+        padding: 8px;
+        max-height: 300px;
       }
 
       .beat-item {
-        padding: 10px 12px.
-        gap: 10px.
+        padding: 10px 12px;
+        gap: 10px;
       }
 
       .beat-item img {
-        width: 48px.
-        height: 48px.
-        flex-shrink: 0.
+        width: 48px;
+        height: 48px;
+        flex-shrink: 0;
       }
 
       .beat-info {
-        min-width: 0.
+        min-width: 0;
       }
 
       .beat-title {
-        font-size: 13px.
-        -webkit-line-clamp: 2.
+        font-size: 13px;
+        -webkit-line-clamp: 2;
       }
 
       .beat-meta {
-        font-size: 11px.
+        font-size: 11px;
       }
     }
 
     @media (max-width: 360px) {
       .topbar {
-        padding: 10px 12px.
-        gap: 6px.
+        padding: 10px 12px;
+        gap: 6px;
       }
 
       .brand strong {
-        font-size: 20px.
+        font-size: 20px;
       }
 
       .menu-btn {
-        width: 32px.
-        height: 32px.
+        width: 32px;
+        height: 32px;
       }
 
       .top-right a {
-        padding: 4px 8px.
-        font-size: 10px.
+        padding: 4px 8px;
+        font-size: 10px;
       }
 
       .beat-item {
-        padding: 8px 10px.
+        padding: 8px 10px;
       }
 
       .beat-item img {
-        width: 40px.
-        height: 40px.
+        width: 40px;
+        height: 40px;
       }
 
       .beat-title {
-        font-size: 12px.
+        font-size: 12px;
       }
 
       .beat-meta {
-        font-size: 10px.
+        font-size: 10px;
       }
 
       .details-section .switch {
-        padding: 6px 0.
-        gap: 6px.
+        padding: 6px 0;
+        gap: 6px;
       }
 
       .controls > fieldset {
-        padding: 10px 12px.
+        padding: 10px 12px;
       }
     }
   </style>
@@ -1119,11 +1144,12 @@
     <button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel">
       <span></span><span></span><span></span>
     </button>
-    <nav class="menu-panel" id="menuPanel" role="menu">
-      <a href="/video" class="active">🎬 <span>Video</span></a>
-      <a href="/historia">📱 <span>Historia</span></a>
-      <a href="/feed">🖼️ <span>Feed</span></a>
-    </nav>
+          <nav class="menu-panel" id="menuPanel" role="menu">
+        <a href="/video" class="active">🎬 <span>Video</span></a>
+        <a href="/historia">📱 <span>Historia</span></a>
+        <a href="/feed">🖼️ <span>Feed</span></a>
+        <a href="/calendario">📅 <span>Calendario</span></a>
+      </nav>
   </header>
 
   <main class="app">

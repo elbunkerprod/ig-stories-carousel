@@ -213,6 +213,68 @@ function encodeWavBlob(buf, sec) {
 
 const H264_CODECS = ["avc1.640028","avc1.64002a","avc1.640033","avc1.4D4028","avc1.42E028","avc1.42E02a"];
 
+/**
+ * Convierte NAL units de formato Annex B (start codes 0x00000001/0x000001)
+ * a formato AVCC (length-prefixed: 4 bytes size + NAL data).
+ * Requerido por mp4-muxer cuando codec="avc".
+ */
+function annexBToAvcc(annexB) {
+  const nalUnits = [];
+  let i = 0;
+  const len = annexB.length;
+  
+  // Buscar start codes (0x000001 o 0x00000001)
+  while (i < len) {
+    // Saltar ceros iniciales
+    while (i < len && annexB[i] === 0) i++;
+    if (i >= len) break;
+    
+    // Verificar start code
+    if (i + 3 < len && annexB[i] === 0 && annexB[i+1] === 0 && annexB[i+2] === 1) {
+      i += 3; // 0x000001
+    } else if (i + 4 < len && annexB[i] === 0 && annexB[i+1] === 0 && annexB[i+2] === 0 && annexB[i+3] === 1) {
+      i += 4; // 0x00000001
+    } else {
+      i++;
+      continue;
+    }
+    
+    // Encontrar siguiente start code o fin
+    let start = i;
+    while (i < len) {
+      if (i + 3 < len && annexB[i] === 0 && annexB[i+1] === 0 && annexB[i+2] === 1) break;
+      if (i + 4 < len && annexB[i] === 0 && annexB[i+1] === 0 && annexB[i+2] === 0 && annexB[i+3] === 1) break;
+      i++;
+    }
+    const nalData = annexB.subarray(start, i);
+    if (nalData.length > 0) {
+      nalUnits.push(nalData);
+    }
+  }
+  
+  // Construir AVCC: cada NAL = 4 bytes length (big-endian) + NAL data
+  const totalSize = nalUnits.reduce((sum, n) => sum + 4 + n.length, 0);
+  const avcc = new Uint8Array(totalSize);
+  let offset = 0;
+  for (const nal of nalUnits) {
+    avcc[offset++] = (nal.length >>> 24) & 0xFF;
+    avcc[offset++] = (nal.length >>> 16) & 0xFF;
+    avcc[offset++] = (nal.length >>> 8) & 0xFF;
+    avcc[offset++] = nal.length & 0xFF;
+    avcc.set(nal, offset);
+    offset += nal.length;
+  }
+  return avcc;
+}
+
+/**
+ * Extrae los chunks de configuración (SPS/PPS) de los chunks del encoder.
+ * En formato AVCC, estos van en el primer chunk tipo "config".
+ */
+function extractConfigChunks(chunks) {
+  return chunks.filter(c => c.type === "config");
+}
+
 export class BeatVideoComposer extends HTMLElement {
   constructor() {
     super(); this.attachShadow({mode:"open"});
@@ -415,29 +477,77 @@ export class BeatVideoComposer extends HTMLElement {
   async prepareClip(fps=30){await this._readyPromise;const dec=await this._decodeAudio(),tot=dec.duration;const off=clamp(Number(this.config.offset)||0,0,Math.max(0,tot-0.3));const req=Number(this.config.duration)||25,fr=Math.max(1,Math.round(Math.min(req,tot-off)*fps)),dur=fr/fps;const seg=this._sliceBuffer(dec,off,dur);const rate=seg.sampleRate,spf=rate/fps;const ch=[];for(let c=0;c<seg.numberOfChannels;c++)ch.push(seg.getChannelData(c));const amps=new Float32Array(fr);for(let f=0;f<fr;f++){const from=Math.floor(f*spf),to=Math.min(seg.length,Math.floor((f+1)*spf));let sum=0,ct=0;for(let i=from;i<to;i++)for(const c of ch){const v=c[i];sum+=v*v;ct++;}amps[f]=ct?clamp(Math.sqrt(sum/ct)*3.2,0,1):0;}
   return{decoded:dec,segment:seg,frames:fr,duration:dur,fps,offset:off,amps};}
 
-  async encodeH264({fps,frames,duration,amps,onProgress}){
+  async encodeH264({fps,frames,duration,amps,onProgress, avcFormat="annexb"}){
     if(!window.VideoEncoder)throw new Error("No WebCodecs");let cfg=null;
-    for(const acc of["prefer-hardware","no-preference"]){for(const cdc of H264_CODECS){try{const sup=await VideoEncoder.isConfigSupported({codec:cdc,width:this.canvas.width,height:this.canvas.height,bitrate:9e6,framerate:fps,hardwareAcceleration:acc,avc:{format:"annexb"}});if(sup.supported){cfg={...sup.config,avc:{format:"annexb"},latencyMode:"quality"};break;}}catch{}}if(cfg)break;}
-    if(!cfg)throw new Error("No H.264 encoder");
-    const parts=[];let fail=null;const enc=new VideoEncoder({output:ck=>{const d=new Uint8Array(ck.byteLength);ck.copyTo(d);parts.push(d);},error:e=>fail=e});enc.configure(cfg);const fd=1e6/fps;
+    for(const acc of["prefer-hardware","no-preference"]){
+      for(const cdc of H264_CODECS){
+        try{
+          const sup=await VideoEncoder.isConfigSupported({codec:cdc,width:this.canvas.width,height:this.canvas.height,bitrate:9e6,framerate:fps,hardwareAcceleration:acc,avc:{format:avcFormat}});
+          if(sup.supported){
+            cfg={...sup.config,avc:{format:avcFormat},latencyMode:"quality"};
+            break;
+          }
+        }catch{}
+      }
+      if(cfg)break;
+    }
+    if(!cfg)throw new Error(`No H.264 encoder supporting avc.format="${avcFormat}"`);
+    const chunks=[];let fail=null;let decoderConfig=null;
+    const enc=new VideoEncoder({
+      output:(ck, meta)=>{
+        const d=new Uint8Array(ck.byteLength);ck.copyTo(d);
+        chunks.push({data:d,timestamp:ck.timestamp,duration:ck.duration,type:ck.type});
+        if(meta?.decoderConfig && !decoderConfig) decoderConfig = meta.decoderConfig;
+      },
+      error:e=>fail=e
+    });
+    enc.configure(cfg);const fd=1e6/fps;
     for(let i=0;i<frames;i++){if(fail)throw fail;const t=i/fps;this.draw(t,{progress:t/duration,audioTime:t,duration,amp:amps[i]});const frm=new VideoFrame(this.canvas,{timestamp:Math.round(i*fd),duration:Math.round(fd)});enc.encode(frm,{keyFrame:i===0||i%(fps*2)===0});frm.close();if(enc.encodeQueueSize>8)await new Promise(r=>setTimeout(r,0));if(i%4===0){onProgress?.({frame:i+1,frames});await new Promise(r=>setTimeout(r,0));}}
-    await enc.flush();enc.close();if(fail)throw fail;const vid=new Uint8Array(parts.reduce((a,b)=>a+b.length,0));let o=0;for(const p of parts){vid.set(p,o);o+=p.length;}return vid;}
+    await enc.flush();enc.close();if(fail)throw fail;return {chunks, avcFormat, decoderConfig};}
 
-  // Descarga MP4 100% client-side (sin servidor, directo al celular/PC)
-  async downloadMP4({onProgress}={}){
+  // Descarga MP4 usando servidor para muxeo correcto de audio AAC + video H.264
+  // Fallback a client-side (solo video) si el servidor no está disponible
+  async downloadMP4({onProgress, useServer=true}={}){
     if(!window.VideoEncoder||!window.VideoFrame)throw new Error("No WebCodecs");
     const cl=await this.prepareClip(30);
     onProgress?.({phase:"encode",frame:0,frames:cl.frames});
-    const vid=await this.encodeH264({fps:cl.fps,frames:cl.frames,duration:cl.duration,amps:cl.amps,onProgress});
+    
+    // Usar servidor para muxeo completo (video + audio AAC) - más fiable
+    if(useServer){
+      try{
+        onProgress?.({phase:"server", progress:0});
+        const result = await this.renderOffline({onProgress});
+        this._drawPoster();
+        // Descargar el MP4 generado por el servidor
+        if(result?.url){
+          onProgress?.({phase:"download", progress:0});
+          const response = await fetch(result.url);
+          const blob = await response.blob();
+          const filename = `beat-${this.beat?.slug||"beat"}-${new Date().toISOString().slice(0,10).replace(/-/g,"")}.mp4`;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.download = filename; a.style.display = "none";
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          onProgress?.({phase:"done", progress:1});
+          return blob;
+        }
+      }catch(e){
+        console.warn("Server render failed, falling back to client-side (video only):", e);
+        onProgress?.({phase:"fallback", progress:0});
+      }
+    }
+    
+    // Fallback: client-side solo video (sin audio AAC - requiere encoder AAC no disponible en browser)
+    const {chunks} = await this.encodeH264({fps:cl.fps,frames:cl.frames,duration:cl.duration,amps:cl.amps,onProgress, avcFormat:"avc"});
     onProgress?.({phase:"audio",frame:cl.frames,frames:cl.frames});
     const wav=encodeWavBlob(cl.segment,cl.duration);
     this._drawPoster();
-
     onProgress?.({phase:"mux",progress:0});
-    await this._downloadMP4ClientSide(vid, wav, cl.duration, this.beat?.slug, onProgress);
+    await this._downloadMP4ClientSide({chunks, avcFormat:"avc"}, wav, cl.duration, this.beat?.slug, onProgress);
   }
 
-  async _downloadMP4ClientSide(videoBytes, wavBlob, duration, slug, onProgress){
+  async _downloadMP4ClientSide({chunks, avcFormat}, wavBlob, duration, slug, onProgress){
     // Cargar mp4-muxer local con cache busting
     let ArrayBufferTarget, Muxer;
     try{
@@ -450,51 +560,39 @@ export class BeatVideoComposer extends HTMLElement {
     }
 
     const target=new ArrayBufferTarget();
-    const muxer=new Muxer({target, fastStart:"in-memory", video:{codec:"avc",width:1080,height:1920,fps:30}, audio:{codec:"aac",sampleRate:48000,numberOfChannels:2}});
+    // Solo video (codec avc = H.264 AVCC). Audio AAC requiere encoder no disponible en browser nativo.
+    const muxer=new Muxer({target, fastStart:"in-memory", video:{codec:"avc",width:1080,height:1920,fps:30}});
 
-    // Parsear H.264 Annex B a NALs
-    const nalus=[];
-    let offset=0;
-    while(offset<videoBytes.length){
-      if(offset+4<=videoBytes.length&&videoBytes[offset]===0&&videoBytes[offset+1]===0){
-        let startCodeLen=0;
-        if(videoBytes[offset+2]===1){startCodeLen=3;}
-        else if(videoBytes[offset+2]===0&&videoBytes[offset+3]===1){startCodeLen=4;}
-        if(startCodeLen){
-          const nalType=videoBytes[offset+startCodeLen]&0x1F;
-          // Buscar siguiente start code
-          let next=offset+startCodeLen;
-          while(next+4<videoBytes.length){
-            if(videoBytes[next]===0&&videoBytes[next+1]===0&&(videoBytes[next+2]===1||(videoBytes[next+2]===0&&videoBytes[next+3]===1)))break;
-            next++;
-          }
-          const len=next-offset;
-          const nal=new Uint8Array(videoBytes.buffer,videoBytes.byteOffset+offset,len);
-          nalus.push({data:nal,timestamp:Math.floor(nalus.length*1000/30)});
-          offset=next;
-          continue;
-        }
-      }
-      offset++;
-    }
+    // Separar chunks de configuración (SPS/PPS) de chunks de video
+    const configChunks = chunks.filter(c => c.type === "config");
+    const videoChunks = chunks.filter(c => c.type === "key" || c.type === "delta");
 
-    // Fallback: chunking simple si no se parsearon NALs
-    if(nalus.length===0){
-      const chunkSize=1024*1024;
-      for(let i=0;i<videoBytes.length;i+=chunkSize){
-        const chunk=new Uint8Array(videoBytes.buffer,videoBytes.byteOffset+i,Math.min(chunkSize,videoBytes.length-i));
-        nalus.push({data:chunk,timestamp:Math.floor(i/chunkSize)*1000/30});
+    // mp4-muxer espera el primer chunk como configuración (SPS/PPS en formato AVCC)
+    // Si el encoder ya salida AVCC, los config chunks vienen en formato correcto
+    // Si salió annexb, convertir
+    let configData = null;
+    if(configChunks.length > 0){
+      configData = configChunks[0].data;
+      if(avcFormat === "annexb"){
+        configData = annexBToAvcc(configData);
       }
     }
 
-    // Añadir frames de video
-    for(const nalu of nalus){
-      muxer.addVideoChunkRaw(nalu.data, "key", nalu.timestamp, 1000/30, null);
+    // Procesar chunks de video
+    for(const chunk of videoChunks){
+      const timestampMs = Math.round(chunk.timestamp / 1000); // μs -> ms
+      const durationMs = Math.round(chunk.duration / 1000);   // μs -> ms
+      let data = chunk.data;
+      if(avcFormat === "annexb"){
+        data = annexBToAvcc(data);
+      }
+      muxer.addVideoChunkRaw(data, chunk.type, timestampMs, durationMs, configData);
+      configData = null; // Solo pasar config en el primer chunk
     }
 
-    // Audio WAV
-    const audioBuf=await (wavBlob||new Blob()).arrayBuffer();
-    muxer.addAudioChunkRaw(new Uint8Array(audioBuf), "key", 0, duration * 1000, null);
+    // NOTA: Audio no incluido en client-side fallback (requiere AAC encoder).
+    // El path principal usa renderOffline (servidor) para audio+video completo.
+    console.warn("Client-side export: video-only MP4 generated. For audio, use server-side renderOffline.");
 
     await muxer.finalize();
 
@@ -517,10 +615,22 @@ export class BeatVideoComposer extends HTMLElement {
     if(!window.VideoEncoder||!window.VideoFrame)throw new Error("No WebCodecs");
     const cl=await this.prepareClip(30);
     onProgress?.({phase:"encode",frame:0,frames:cl.frames});
-    const vid=await this.encodeH264({fps:cl.fps,frames:cl.frames,duration:cl.duration,amps:cl.amps,onProgress});
+    const {chunks} = await this.encodeH264({fps:cl.fps,frames:cl.frames,duration:cl.duration,amps:cl.amps,onProgress, avcFormat:"annexb"});
     onProgress?.({phase:"audio",frame:cl.frames,frames:cl.frames});
     const wav=encodeWavBlob(cl.segment,cl.duration);
     this._drawPoster();
+    
+    // Concatenar TODOS los chunks (config + key + delta) en orden.
+    // Los chunks "config" contienen SPS/PPS en formato Annex B y son necesarios para ffmpeg.
+    const videoBytes = chunks.reduce((acc, chunk) => acc + chunk.data.byteLength, 0);
+    const vid = new Uint8Array(videoBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      vid.set(chunk.data, offset);
+      offset += chunk.data.byteLength;
+    }
+    if (vid.byteLength === 0) throw new Error("El encoder no produjo frames de video.");
+    
     const hdr=JSON.stringify({slug:this.beat?.slug??"beat",fps:cl.fps,duration:cl.duration,video:vid.byteLength,audio:wav.size});
     const body=new Blob([`${hdr}\n`,vid,wav]);
     const r=await fetch(`/api/render-offline?slug=${encodeURIComponent(this.beat?.slug??"beat")}`,{method:"POST",headers:{"content-type":"application/octet-stream"},body});

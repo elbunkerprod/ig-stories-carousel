@@ -248,7 +248,7 @@ export class IgStoryComposer extends HTMLElement {
     else this._render();
     this._emit();
   }
-  async exportPNG() {
+  async exportImage(format = 'png') {
     await document.fonts.ready;
     await this._render();
     if (this._isTainted()) {
@@ -256,16 +256,23 @@ export class IgStoryComposer extends HTMLElement {
       return null;
     }
     const h = this.state.ratio === '4:5' ? 1350 : 1920;
-    const blob = await new Promise(res => this.refs.canvas.toBlob(res, 'image/png'));
-    const filename = `ig-story-${W}x${h}-${Date.now()}.png`;
+    const fmt = format === 'jpeg' ? 'jpeg' : 'png';
+    const ext = fmt === 'jpeg' ? 'jpg' : 'png';
+    const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const quality = fmt === 'jpeg' ? 0.92 : undefined;
+    const blob = await new Promise(res => this.refs.canvas.toBlob(res, mime, quality));
+    const filename = `ig-story-${W}x${h}-${Date.now()}.${ext}`;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = filename; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    this.dispatchEvent(new CustomEvent('story:export', { detail: { filename, width: W, height: h }, bubbles: true, composed: true }));
-    this._status(`PNG guardado (${W}×${h})`, 'ok');
+    this.dispatchEvent(new CustomEvent('story:export', { detail: { filename, width: W, height: h, format: fmt }, bubbles: true, composed: true }));
+    this._status(`${ext.toUpperCase()} guardado (${W}×${h})`, 'ok');
     return filename;
   }
+
+  async exportPNG() { return this.exportImage('png'); }
+
 
   /* Construcción ------------------------------------------------------ */
   _build() {
@@ -319,6 +326,7 @@ export class IgStoryComposer extends HTMLElement {
 
     <div class="row wraprow actions">
       <button class="btn primary" data-action="download">Descargar PNG</button>
+          <button class="btn" data-action="download-jpg">Descargar JPG (IG)</button>
       <button class="btn sm" data-action="copy-config">Copiar config</button>
       <button class="btn sm" data-action="reset">Reset</button>
     </div>
@@ -420,6 +428,7 @@ export class IgStoryComposer extends HTMLElement {
     if (action === 'load-image-url') this._loadImage(this.refs.imageUrl.value.trim());
     if (action === 'clear-image') this.setConfig({ image: '' });
     if (action === 'download') this.exportPNG();
+    if (action === 'download-jpg') this.exportImage('jpeg');
     if (action === 'copy-config') {
       try { await navigator.clipboard.writeText(JSON.stringify(this.getConfig(), null, 2)); this._status('Config copiada al portapapeles', 'ok'); }
       catch { this._status('No se pudo copiar (permisos del navegador)', 'err'); }

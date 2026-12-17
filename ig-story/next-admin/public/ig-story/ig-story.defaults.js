@@ -17,4 +17,7 @@ export const DEFAULT_COPY = {
   theme: 'dark',
   flow: true,
   ratio: '9:16',
+  payment: false,
+  paymentText: 'Pago seguro con MercadoPago',
+  paymentUrl: '',
 };

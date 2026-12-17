@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -333,11 +333,12 @@
     <button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel">
       <span></span><span></span><span></span>
     </button>
-    <nav class="menu-panel" id="menuPanel" role="menu">
-      <a href="/video">🎬 <span>Video</span></a>
-      <a href="/historia" class="active">📱 <span>Historia</span></a>
-      <a href="/feed">🖼️ <span>Feed</span></a>
-    </nav>
+          <nav class="menu-panel" id="menuPanel" role="menu">
+        <a href="/video">🎬 <span>Video</span></a>
+        <a href="/historia" class="active">📱 <span>Historia</span></a>
+        <a href="/feed">🖼️ <span>Feed</span></a>
+        <a href="/calendario">📅 <span>Calendario</span></a>
+      </nav>
   </header>
 
   <main style="max-width: 1120px; margin: 0 auto; padding: 28px 18px 60px;">
@@ -365,6 +366,19 @@
   </main>
 
   <script type="module" src="/ig-story/ig-story.js"></script>
+  <script type="module">
+    // Integración con calendario: aplica plantilla pendiente al compositor
+    (async () => {
+      try {
+        const { aplicarPendiente } = await import('/ig-calendar/ig-calendar.js');
+        await customElements.whenDefined('ig-story-composer');
+        const composer = document.querySelector('ig-story-composer');
+        if (composer) aplicarPendiente(composer);
+      } catch (e) {
+        console.warn('No se pudo aplicar pendiente de calendario:', e);
+      }
+    })();
+  </script>
   <script>
     const btn = document.getElementById('menuBtn');
     const panel = document.getElementById('menuPanel');
@@ -379,6 +393,6 @@
       }
     });
   </script>
-  <script type="module" src="/ig-story/ig-story.js"></script>
 </body>
 </html>
+

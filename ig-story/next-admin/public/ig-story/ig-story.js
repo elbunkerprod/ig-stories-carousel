@@ -6,8 +6,8 @@ const BRAND_FONT = 'Vertigo FLF';
 const BRAND_FONT_URL = new URL('./fonts/VertigoFLF-Bold.woff2', import.meta.url).href;
 const HANDLE_FONT = 'East Hallow';
 const HANDLE_FONT_URL = new URL('./fonts/easthallow.woff', import.meta.url).href;
-const ATTR_KEYS = { promotext: 'promoText', linkarrow: 'linkArrow', imagezoom: 'imageZoom', imagebw: 'imageBW' };
-const BOOL_ATTRS = new Set(['promo', 'linkarrow', 'imagebw']);
+const ATTR_KEYS = { promotext: 'promoText', linkarrow: 'linkArrow', imagezoom: 'imageZoom', imagebw: 'imageBW', paymenttext: 'paymentText', paymenturl: 'paymentUrl' };
+const BOOL_ATTRS = new Set(['promo', 'linkarrow', 'imagebw', 'payment']);
 const FLOW_PALETTES = {
   dark: [['#070709', '#14131c']],
   light: [
@@ -180,7 +180,7 @@ function loadImage(src, useCors = true) {
 
 export class IgStoryComposer extends HTMLElement {
   static get observedAttributes() {
-    return ['headline', 'subline', 'cta', 'footer', 'web', 'brand', 'promo', 'promotext', 'linkarrow', 'imagezoom', 'imagebw', 'template', 'theme', 'ratio', 'image'];
+    return ['headline', 'subline', 'cta', 'footer', 'web', 'brand', 'promo', 'promotext', 'linkarrow', 'imagezoom', 'imagebw', 'template', 'theme', 'ratio', 'image', 'payment', 'paymenttext', 'paymenturl'];
   }
 
   constructor() {
@@ -248,7 +248,7 @@ export class IgStoryComposer extends HTMLElement {
     else this._render();
     this._emit();
   }
-  async exportPNG() {
+  async exportImage(format = 'png') {
     await document.fonts.ready;
     await this._render();
     if (this._isTainted()) {
@@ -256,16 +256,22 @@ export class IgStoryComposer extends HTMLElement {
       return null;
     }
     const h = this.state.ratio === '4:5' ? 1350 : 1920;
-    const blob = await new Promise(res => this.refs.canvas.toBlob(res, 'image/png'));
-    const filename = `ig-story-${W}x${h}-${Date.now()}.png`;
+    const fmt = format === 'jpeg' ? 'jpeg' : 'png';
+    const ext = fmt === 'jpeg' ? 'jpg' : 'png';
+    const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const quality = fmt === 'jpeg' ? 0.92 : undefined;
+    const blob = await new Promise(res => this.refs.canvas.toBlob(res, mime, quality));
+    const filename = `ig-story-${W}x${h}-${Date.now()}.${ext}`;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = filename; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    this.dispatchEvent(new CustomEvent('story:export', { detail: { filename, width: W, height: h }, bubbles: true, composed: true }));
-    this._status(`PNG guardado (${W}×${h})`, 'ok');
+    this.dispatchEvent(new CustomEvent('story:export', { detail: { filename, width: W, height: h, format: fmt }, bubbles: true, composed: true }));
+    this._status(`${ext.toUpperCase()} guardado (${W}×${h})`, 'ok');
     return filename;
   }
+
+  async exportPNG() { return this.exportImage('png'); }
 
   /* Construcción ------------------------------------------------------ */
   _build() {
@@ -284,6 +290,9 @@ export class IgStoryComposer extends HTMLElement {
       <div class="row"><label class="f"><input type="checkbox" data-key="promo"> Cartelito promo al lado del título</label></div>
       <label class="f">Texto del cartelito<input type="text" data-key="promoText" placeholder="3x2"></label>
       <div class="row"><label class="f"><input type="checkbox" data-key="linkArrow"> Flecha saliendo del botón</label></div>
+      <div class="row"><label class="f"><input type="checkbox" data-key="payment"> Mostrar botón de pago seguro (MercadoPago)</label></div>
+      <label class="f">Texto del botón de pago<input type="text" data-key="paymentText" placeholder="Pago seguro con MercadoPago"></label>
+      <label class="f">URL de pago (MercadoPago)<input type="text" data-key="paymentUrl" placeholder="https://www.mercadopago.com.ar/checkout/v1/..."></label>
     </div></details>
 
     <details class="card" open><summary>Imagen de fondo</summary><div class="card-body">
@@ -319,6 +328,7 @@ export class IgStoryComposer extends HTMLElement {
 
     <div class="row wraprow actions">
       <button class="btn primary" data-action="download">Descargar PNG</button>
+          <button class="btn" data-action="download-jpg">Descargar JPG (IG)</button>
       <button class="btn sm" data-action="copy-config">Copiar config</button>
       <button class="btn sm" data-action="reset">Reset</button>
     </div>
@@ -420,6 +430,7 @@ export class IgStoryComposer extends HTMLElement {
     if (action === 'load-image-url') this._loadImage(this.refs.imageUrl.value.trim());
     if (action === 'clear-image') this.setConfig({ image: '' });
     if (action === 'download') this.exportPNG();
+    if (action === 'download-jpg') this.exportImage('jpeg');
     if (action === 'copy-config') {
       try { await navigator.clipboard.writeText(JSON.stringify(this.getConfig(), null, 2)); this._status('Config copiada al portapapeles', 'ok'); }
       catch { this._status('No se pudo copiar (permisos del navegador)', 'err'); }
@@ -569,6 +580,65 @@ export class IgStoryComposer extends HTMLElement {
     ctx.stroke();
   }
 
+  _drawLockIcon(ctx, x, y, size, color) {
+    const s = size;
+    const r = s * 0.18;
+    const bw = s * 0.6;
+    const bh = s * 0.7;
+    const bx = x - bw / 2;
+    const by = y - bh / 2;
+
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, s * 0.08);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Shackle (top arc)
+    ctx.beginPath();
+    ctx.arc(x, by + s * 0.22, bw * 0.35, Math.PI, 0, false);
+    ctx.stroke();
+
+    // Body (rounded rect)
+    ctx.beginPath();
+    roundRect(ctx, bx, by + s * 0.22, bw, bh * 0.65, r);
+    ctx.fill();
+
+    // Keyhole
+    ctx.fillStyle = color === '#ffffff' || color === '#fff' ? '#000000' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x, y + s * 0.08, s * 0.09, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    roundRect(ctx, x - s * 0.06, y + s * 0.02, s * 0.12, s * 0.18, s * 0.04);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  _drawPaymentButton(ctx, x, y, width, height, text, accent, inverse, dark, S) {
+    const bh = height;
+    const radius = bh / 2;
+    const lockSize = bh * 0.5;
+
+    ctx.fillStyle = accent;
+    roundRect(ctx, x, y, width, bh, radius);
+    ctx.fill();
+
+    ctx.fillStyle = inverse;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${S(30)}px ${FONT}`;
+
+    const lockX = x + S(35);
+    const textX = x + width / 2 + S(15);
+    const centerY = y + bh / 2;
+
+    this._drawLockIcon(ctx, lockX, centerY, lockSize, inverse);
+    ctx.fillText(text, textX, centerY);
+  }
+
   async _render() {
     const s = this.state;
     const ctx = this.refs.canvas.getContext('2d');
@@ -648,6 +718,15 @@ export class IgStoryComposer extends HTMLElement {
         ctx.fillText(s.cta, S(90) + bw / 2, by + bh / 2);
         if (s.linkArrow) this._drawArrow(ctx, S(90) + bw + S(26), by + bh / 2, accent, S);
       }
+
+      if (s.payment && s.paymentUrl) {
+        ctx.font = `700 ${S(30)}px ${FONT}`;
+        const payText = s.paymentText || 'Pago seguro con MercadoPago';
+        const pw = ctx.measureText(payText).width + S(140);
+        const ph = S(70);
+        const py = safeBottom - S(170);
+        this._drawPaymentButton(ctx, S(90), py, pw, ph, payText, accent, inverse, dark, S);
+      }
     }
 
     if (s.template === 'impacto') {
@@ -668,6 +747,16 @@ export class IgStoryComposer extends HTMLElement {
         ctx.fillStyle = accent; roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
         ctx.fillStyle = inverse; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(s.cta, W / 2, by + bh / 2);
+      }
+
+      if (s.payment && s.paymentUrl) {
+        ctx.font = `700 ${S(30)}px ${FONT}`;
+        const payText = s.paymentText || 'Pago seguro con MercadoPago';
+        const pw = ctx.measureText(payText).width + S(140);
+        const ph = S(70);
+        const py = S(1430);
+        const px = W / 2 - pw / 2;
+        this._drawPaymentButton(ctx, px, py, pw, ph, payText, accent, inverse, dark, S);
       }
       const contact = [s.web, s.footer].filter(Boolean).join('  ·  ');
       if (contact) {
@@ -700,6 +789,15 @@ export class IgStoryComposer extends HTMLElement {
           const cw = ctx.measureText(s.cta).width;
           this._drawArrow(ctx, S(90) + cw + S(26), safeBottom - S(75), accent, S);
         }
+      }
+
+      if (s.payment && s.paymentUrl) {
+        ctx.font = `700 ${S(30)}px ${FONT}`;
+        const payText = s.paymentText || 'Pago seguro con MercadoPago';
+        const pw = ctx.measureText(payText).width + S(140);
+        const ph = S(70);
+        const py = safeBottom - S(160);
+        this._drawPaymentButton(ctx, S(90), py, pw, ph, payText, accent, inverse, dark, S);
       }
     }
   }

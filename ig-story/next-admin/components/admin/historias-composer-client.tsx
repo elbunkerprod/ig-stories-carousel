@@ -44,6 +44,9 @@ export function HistoriasComposerClient() {
       template: "editorial",
       theme: "dark",
       ratio: "9:16",
+      payment: "true",
+      paymenttext: "Pago seguro con MercadoPago",
+      paymenturl: "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=YOUR_PREFERENCE_ID",
     }),
   );
 }

@@ -1,5 +1,5 @@
 ﻿/**
- * Servidor unificado El BÃºnker - Video, Historias, Feed
+ * Servidor unificado El Búnker - Video, Historias, Feed
  * Puerto 8770
  */
 
@@ -19,15 +19,18 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { getBeats } from "./lib/b2.mjs";
+import { SERVICIOS, generarTextoPrecios } from "./ig-story/services.config.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = resolve(__filename, "..");
-// En Vercel el archivo se bundlea dentro de /var/task/api, asÃ­ que la raÃ­z real
-// del proyecto es el cwd (contiene los archivos estÃ¡ticos trazados).
+// En Vercel el archivo se bundlea dentro de /var/task/api, así que la raíz real
+// del proyecto es el cwd (contiene los archivos estáticos trazados).
 const ROOT = existsSync(join(process.cwd(), "server-unified.mjs"))
   ? process.cwd()
   : __dirname;
-const OUTPUT_DIR = join(ROOT, "ig-beat-video", "output");
+const OUTPUT_DIR = process.env.VERCEL
+  ? join("/tmp", "ig-beat-video-output")
+  : join(ROOT, "ig-beat-video", "output");
 const MAX_BODY_BYTES = 400 * 1024 * 1024;
 
 try {
@@ -85,6 +88,16 @@ const PROJECTS = {
     aspect: "4:5",
     description: "Carousel 4:5 · PNG por slide",
   },
+  calendario: {
+    name: "Calendario",
+    short: "Calendario",
+    icon: "📅",
+    path: "ig-calendar",
+    index: "index.html",
+    script: "ig-calendar.js",
+    aspect: "4:5",
+    description: "Calendario comercial · promos por fecha",
+  },
 };
 
 const DEFAULT_SITE = "https://www.elbunker.com.ar";
@@ -135,7 +148,7 @@ async function fetchChecked(url, init = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(`La web respondiÃ³ ${response.status} para ${url}`);
+    throw new Error(`La web respondió ${response.status} para ${url}`);
   }
 
   return response;
@@ -246,7 +259,7 @@ function normalizeDate(value) {
 function normalizeBeat(raw) {
   return {
     id: raw.id,
-    title: raw.title ?? "Beat sin tÃ­tulo",
+    title: raw.title ?? "Beat sin título",
     slug: raw.slug ?? "",
     genreSlug: raw.genreSlug ?? "",
     genreName: raw.genreName ?? raw.genreSlug ?? "",
@@ -316,7 +329,7 @@ async function listBeats(query = "") {
 async function getBeatBySlug(slug) {
   const clean = String(slug ?? "").trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9-]{0,120}$/.test(clean)) {
-    const error = new Error("Slug invÃ¡lido.");
+    const error = new Error("Slug inválido.");
     error.statusCode = 400;
     throw error;
   }
@@ -335,7 +348,7 @@ async function getBeatBySlug(slug) {
     .filter((beat) => beat.slug === clean);
 
   if (matches.length === 0) {
-    const error = new Error("El beat no existe o no estÃ¡ publicado.");
+    const error = new Error("El beat no existe o no está publicado.");
     error.statusCode = 404;
     throw error;
   }
@@ -352,7 +365,7 @@ async function getBeatBySlug(slug) {
       const summary = catalog.beats.find((item) => item.id === beat.id);
       if (summary?.licenses?.length) beat.licenses = summary.licenses;
     } catch {
-      // Sin licencias el video sigue siendo vÃ¡lido: se oculta ese bloque.
+      // Sin licencias el video sigue siendo válido: se oculta ese bloque.
     }
   }
 
@@ -433,7 +446,7 @@ async function readBody(request, limit = 400 * 1024 * 1024) {
   for await (const chunk of request) {
     total += chunk.length;
     if (total > limit) {
-      const error = new Error("La grabaciÃ³n supera el lÃ­mite permitido.");
+      const error = new Error("La grabación supera el límite permitido.");
       error.statusCode = 413;
       throw error;
     }
@@ -484,7 +497,7 @@ function runFfmpegArgs(args, output) {
     child.on("error", (error) => reject(error));
     child.on("close", (code) => {
       if (code === 0 && existsSync(output)) resolvePromise();
-      else reject(new Error(stderr.trim() || `ffmpeg terminÃ³ con cÃ³digo ${code}`));
+      else reject(new Error(stderr.trim() || `ffmpeg terminó con código ${code}`));
     });
   });
 }
@@ -528,6 +541,10 @@ async function muxAnnexB(h264Path, wavPath, output, fps, duration) {
     "-hide_banner",
     "-loglevel",
     "error",
+    "-probesize",
+    "32M",
+    "-analyzeduration",
+    "32M",
     "-fflags",
     "+genpts",
     "-r",
@@ -544,16 +561,45 @@ async function muxAnnexB(h264Path, wavPath, output, fps, duration) {
     "1:a:0",
     "-movflags",
     "+faststart",
+    "-vsync",
+    "cfr",
+    "-avoid_negative_ts",
+    "make_zero",
   ];
   const trim = duration > 0 ? ["-t", Number(duration).toFixed(3)] : [];
   const audio = ["-c:a", "aac", "-b:a", "192k"];
 
+  // Validar resultado final
+  async function validateOutput(path) {
+    const stats = await stat(path);
+    if (stats.size < 50 * 1024) {
+      throw new Error(`Archivo de salida muy pequeño (${stats.size} bytes), posible stream vacío`);
+    }
+    const probeDuration = await probeDurationFfprobe(path);
+    if (probeDuration === null || probeDuration < 0.5) {
+      throw new Error(`Duración inválida detectada: ${probeDuration}s`);
+    }
+    // Verificar que la duración coincide con la esperada (tolerancia 10%)
+    if (duration > 0 && Math.abs(probeDuration - duration) > duration * 0.1) {
+      console.warn(`Duración no coincide: esperada ${duration}s, obtenida ${probeDuration}s`);
+    }
+    return probeDuration;
+  }
+
+  // Intento 1: copy (rápido, sin pérdida de calidad)
   try {
     await runFfmpegArgs(
       [...input, "-c:v", "copy", ...audio, ...trim, output],
       output,
     );
+    await validateOutput(output);
+    return;
   } catch (copyError) {
+    console.warn("FFmpeg copy failed, trying re-encode:", copyError.message);
+  }
+
+  // Intento 2: re-encode con libx264 (más robusto, maneja streams problemáticos)
+  try {
     await runFfmpegArgs(
       [
         ...input,
@@ -573,14 +619,93 @@ async function muxAnnexB(h264Path, wavPath, output, fps, duration) {
       ],
       output,
     );
+    await validateOutput(output);
+    return;
+  } catch (reencodeError) {
+    console.error("FFmpeg re-encode also failed:", reencodeError.message);
   }
+
+  // Intento 3: re-encode forzando detección de SPS/PPS con h264_mp4toannexb bitstream filter
+  try {
+    await runFfmpegArgs(
+      [
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-probesize",
+        "32M",
+        "-analyzeduration",
+        "32M",
+        "-fflags",
+        "+genpts",
+        "-r",
+        String(fps),
+        "-f",
+        "h264",
+        "-i",
+        h264Path,
+        "-i",
+        wavPath,
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "19",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        String(fps),
+        ...audio,
+        ...trim,
+        "-movflags",
+        "+faststart",
+        output,
+      ],
+      output,
+    );
+    await validateOutput(output);
+    return;
+  } catch (finalError) {
+    throw new Error(`Todos los intentos de muxeo fallaron. Último error: ${finalError.message}`);
+  }
+}
+
+/** Usa ffprobe para obtener la duración real del archivo de video. */
+async function probeDurationFfprobe(filePath) {
+  return new Promise((resolve) => {
+    const ffprobe = process.env.FFPROBE_PATH || "ffprobe";
+    const child = spawn(ffprobe, [
+      "-v", "error",
+      "-select_streams", "v:0",
+      "-show_entries", "stream=duration",
+      "-of", "default=noprint_wrappers=1:nokey=1",
+      filePath
+    ], { windowsHide: true });
+    let stdout = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+    child.on("close", (code) => {
+      if (code === 0) {
+        const dur = parseFloat(stdout.trim());
+        resolve(isNaN(dur) ? null : dur);
+      } else {
+        resolve(null);
+      }
+    });
+    child.on("error", () => resolve(null));
+  });
 }
 
 async function handleAudio(request, response, url) {
   const id = url.searchParams.get("id");
 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? "")) {
-    return sendError(response, 400, "Identificador de beat invÃ¡lido.");
+    return sendError(response, 400, "Identificador de beat inválido.");
   }
 
   const headers = { "user-agent": "ig-beat-video/1.0" };
@@ -653,7 +778,7 @@ async function handleRender(request, response, url) {
   }
 
   if (body.length === 0) {
-    return sendError(response, 400, "La grabaciÃ³n estÃ¡ vacÃ­a.");
+    return sendError(response, 400, "La grabación está vacía.");
   }
 
   const id = randomUUID();
@@ -695,7 +820,7 @@ async function handleRender(request, response, url) {
 
 /**
  * Render offline: el navegador manda H.264 Annex B + WAV en un solo cuerpo:
- * una lÃ­nea JSON con los tamaÃ±os y despuÃ©s los dos bloques binarios.
+ * una línea JSON con los tamaños y después los dos bloques binarios.
  */
 async function handleRenderOffline(request, response, url) {
   await mkdir(OUTPUT_DIR, { recursive: true });
@@ -709,7 +834,7 @@ async function handleRenderOffline(request, response, url) {
 
   const newline = body.indexOf(0x0a);
   if (newline < 1 || newline > 4096) {
-    return sendError(response, 400, "Cabecera del render invÃ¡lida.");
+    return sendError(response, 400, "Cabecera del render inválida.");
   }
 
   let header;
@@ -784,7 +909,7 @@ async function handleSaveImage(request, response, url) {
   }
 
   if (body.length === 0) {
-    return sendError(response, 400, "La imagen estÃ¡ vacÃ­a.");
+    return sendError(response, 400, "La imagen está vacía.");
   }
 
   const slug = safeFilename(
@@ -819,7 +944,7 @@ function buildHomePage(navItems) {
   return `<!doctype html>
 <html lang="es-AR">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>El BÃºnker Tools</title>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>El Búnker Tools</title>
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <style>
     * { box-sizing: border-box; }
@@ -852,14 +977,15 @@ function buildHomePage(navItems) {
   </style>
 </head>
 <body>
-  <header class="topbar"><div class="brand"><strong>El BÃºnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" aria-label="MenÃº" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${buildNav(null)}</nav></header>
+  <header class="topbar"><div class="brand"><strong>El Búnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${buildNav(null)}</nav></header>
   <main>
-    <h1 style="font-size:28px;margin:0 0 8px;">El BÃºnker Tools</h1>
+    <h1 style="font-size:28px;margin:0 0 8px;">El Búnker Tools</h1>
     <p style="color:var(--light);margin:0 0 40px;">Herramientas para crear contenido de Instagram: Reels, Stories y Feed posts.</p>
     <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">
-      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">ðŸŽ¬</div><h2>Crear Video (Reels)</h2><p>Compositor estilo Instagram Reels 9:16. WebCodecs H.264 offline. Beat list, waveform, MP4 download.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/video">Abrir</a></div>
-      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">ðŸ“±</div><h2>Crear Historia (Stories)</h2><p>Generador de historias 9:16. Exporta PNG listo para subir. Texto, imagen, logo, CTA.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/historia">Abrir</a></div>
-      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">ðŸ–¼ï¸</div><h2>Crear Feed (Carousel)</h2><p>Carrusel 4:5 (1080Ã—1350). MÃºltiples slides, estilos variados. Exporta PNG por slide.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/feed">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">🎬</div><h2>Crear Video (Reels)</h2><p>Compositor estilo Instagram Reels 9:16. WebCodecs H.264 offline. Beat list, waveform, MP4 download.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/video">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📱</div><h2>Crear Historia (Stories)</h2><p>Generador de historias 9:16. Exporta PNG/JPG listo para subir. Texto, imagen, logo, CTA.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/historia">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">🖼️</div><h2>Crear Feed (Carousel)</h2><p>Carrusel 4:5 (1080×1350). Múltiples slides, estilos variados. Exporta PNG por slide.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/feed">Abrir</a></div>
+      <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📅</div><h2>Calendario Comercial</h2><p>Planificá promos y fechas clave. Cargá servicios, variantes de precio y abrí la plantilla en historias.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/calendario">Abrir</a></div>
     </div>
   </main>
   <script>
@@ -881,7 +1007,7 @@ async function serveProjectIndex(project, current) {
     html = html.replace(/import\s+["']\.\/([^"']+\.js)["']/g, `import "/${project.path}/$1"`);
     html = html.replace(/from\s+["']\.\/([^"']+\.js)["']/g, `from "/${project.path}/$1"`);
     // Fix relative font/image URLs inside CSS (url("./fonts/x.woff2")) so they work
-    // tambiÃ©n cuando la pÃ¡gina se sirve en /video y no bajo /ig-beat-video/
+    // también cuando la página se sirve en /video y no bajo /ig-beat-video/
     html = html.replace(/url\((\s*["']?)\.\/([^"')]+)(["']?\s*)\)/g, `url($1/${project.path}/$2$3)`);
     // Inject custom element upgrade script after <body> tag
     const upgradeScript = `
@@ -948,7 +1074,7 @@ async function route(request, response) {
     return sendHtml(response, buildHomePage(buildNav(null)));
   }
 
-  // Favicon (traÃ­do de elbunker.com.ar)
+  // Favicon (traído de elbunker.com.ar)
   if (pathname === "/favicon.ico") {
     return serveStatic(request, response, "favicon.ico");
   }
@@ -991,7 +1117,7 @@ async function route(request, response) {
   if (pathname === "/api/config") {
     return sendJson(response, 200, {
       siteUrl: siteBase(),
-      brand: process.env.BUNKER_BRAND || "El BÃºnker",
+      brand: process.env.BUNKER_BRAND || "El Búnker",
       handle: process.env.BUNKER_HANDLE || "@elbunkerprod",
       web: process.env.BUNKER_WEB || "www.elbunker.com.ar",
     });
@@ -1002,7 +1128,7 @@ async function route(request, response) {
       const result = await listBeats(url.searchParams.get("q") ?? "");
       return sendJson(response, 200, result);
     } catch (error) {
-      return sendError(response, 502, error.message ?? "No se pudo leer el catÃ¡logo.");
+      return sendError(response, 502, error.message ?? "No se pudo leer el catálogo.");
     }
   }
 
@@ -1052,6 +1178,30 @@ async function route(request, response) {
       sendError(response, 404, "MP4 Muxer no encontrado.");
     }
     return;
+  }
+
+  if (pathname.startsWith("/output/") && request.method === "GET") {
+    const filename = pathname.slice("/output/".length);
+    if (!filename || filename.includes("..") || filename.includes("/") || filename.includes("\\")) {
+      return sendError(response, 400, "Ruta inválida.");
+    }
+    const target = join(OUTPUT_DIR, filename);
+    try {
+      const info = await stat(target);
+      if (!info.isFile()) return sendError(response, 404, "No encontrado.");
+      const type = MIME[extname(target).toLowerCase()] ?? "application/octet-stream";
+      const buffer = await readFile(target);
+      response.writeHead(200, {
+        "content-type": type,
+        "content-length": buffer.length,
+        "cache-control": "no-store",
+        "content-disposition": `attachment; filename="${encodeURIComponent(filename)}"`,
+        "access-control-allow-origin": "*",
+      });
+      return response.end(buffer);
+    } catch {
+      return sendError(response, 404, "No encontrado.");
+    }
   }
 
   if (pathname === "/api/render-offline" && request.method === "POST") {
@@ -1128,7 +1278,7 @@ async function handleCover(request, response, url) {
   const width = Number(url.searchParams.get("w") ?? 1080);
   const quality = Number(url.searchParams.get("q") ?? 80);
 
-  if (!src) return sendError(response, 400, "Falta el parÃ¡metro src.");
+  if (!src) return sendError(response, 400, "Falta el parámetro src.");
 
   const safeWidth = ALLOWED_IMAGE_WIDTHS.has(width) ? width : 1080;
   const safeQuality = ALLOWED_IMAGE_QUALITIES.has(quality) ? quality : 80;
@@ -1212,11 +1362,11 @@ if (isDirectRun) {
   const port = Number(process.env.PORT || 8770);
   createRequestHandler().then(handler => {
     createServer(handler).listen(port, "127.0.0.1", () => {
-      console.log(`El BÃºnker Tools â†’ http://127.0.0.1:${port}`);
-      console.log(`  /         â†’ Home (menÃº)`);
-      console.log(`  /video    â†’ Crear Video (Reels)`);
-      console.log(`  /historia â†’ Crear Historia (Stories)`);
-      console.log(`  /feed     â†’ Crear Feed (Carousel)`);
+      console.log(`El Búnker Tools → http://127.0.0.1:${port}`);
+      console.log(`  /         → Home (menú)`);
+      console.log(`  /video    → Crear Video (Reels)`);
+      console.log(`  /historia → Crear Historia (Stories)`);
+      console.log(`  /feed     → Crear Feed (Carousel)`);
     });
   });
 }

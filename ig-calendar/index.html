@@ -1,0 +1,84 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calendario · El Búnker</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <style>
+    @font-face {
+      font-family: "VertigoFLF";
+      src: url("/ig-story/fonts/VertigoFLF-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-display: swap;
+    }
+    :root {
+      --black: #090909;
+      --panel: #0d0d0f;
+      --line: rgba(255,255,255,0.08);
+      --line-strong: rgba(255,255,255,0.18);
+      --white: #fafafa;
+      --light: #a3a3a3;
+      --accent: #ec4899;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin:0; min-height:100%; background:var(--black); color:var(--white); font-family:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,-apple-system,sans-serif; font-size:14px; }
+    body { background: radial-gradient(900px 500px at 80% -10%, rgba(236,72,153,.08), transparent 60%), radial-gradient(700px 500px at 0% 100%, rgba(93,63,211,.07), transparent 60%), var(--black); }
+    a { color: inherit; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 26px; border-bottom:1px solid var(--line); background:rgba(9,9,9,.78); backdrop-filter:blur(12px); position:sticky; top:0; z-index:20; }
+    .brand { display:flex; align-items:baseline; gap:14px; min-width:0; }
+    .brand strong { font-family:"VertigoFLF","Segoe UI",sans-serif; font-size:28px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
+    .brand span { color:var(--light); font-size:10px; font-weight:600; letter-spacing:.26em; text-transform:uppercase; white-space:nowrap; }
+    .top-right { display:flex; align-items:center; gap:16px; color:var(--light); font-size:12px; }
+    .menu-btn { display:flex; flex-direction:column; gap:5px; width:40px; height:40px; padding:8px; justify-content:center; align-items:center; background:transparent; border:1px solid rgba(255,255,255,.08); border-radius:10px; cursor:pointer; transition:border-color .18s, background .18s; }
+    .menu-btn span { display:block; width:20px; height:2px; background:var(--white); border-radius:2px; transition:transform .2s, opacity .2s; }
+    .menu-btn[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+    .menu-btn[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+    .menu-btn[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+    .menu-panel { position:fixed; top:56px; right:12px; z-index:200; background:var(--panel); border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:8px; min-width:200px; box-shadow:0 20px 60px rgba(0,0,0,.6); transform:translateX(120%); opacity:0; visibility:hidden; transition:transform .25s cubic-bezier(.2,.8,.2,1), opacity .2s, visibility .2s; }
+    .menu-panel.open { transform:translateX(0); opacity:1; visibility:visible; }
+    .menu-panel a { display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:10px; color:var(--white); text-decoration:none; font-size:14px; font-weight:500; white-space:nowrap; transition:background .15s, color .15s; }
+    .menu-panel a:hover { background:rgba(236,72,153,.12); color:var(--accent); }
+    .menu-panel a.active { background:rgba(236,72,153,.18); color:var(--accent); }
+    .menu-panel a span { flex:1; }
+    .page { max-width: 980px; margin: 0 auto; padding: 24px 16px 40px; }
+    .intro { margin-bottom: 18px; }
+    .intro h1 { margin:0 0 6px; font-size:24px; font-weight:700; }
+    .intro p { margin:0; color:var(--light); line-height:1.5; }
+    @media (max-width: 680px){ .brand span { display:none; } .topbar{ padding:14px 16px; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><strong>El Búnker</strong><span>Instagram Composer</span></div>
+    <div class="top-right">
+      <span>Calendario comercial</span>
+      <button class="menu-btn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button>
+      <nav class="menu-panel" id="menuPanel" role="menu"></nav>
+    </div>
+  </header>
+  <main class="page">
+    <div class="intro">
+      <h1>Calendario comercial</h1>
+      <p>Planificá historias y promos por fecha. Elegí servicio, variante de precio y abrí la plantilla en el compositor.</p>
+    </div>
+    <ig-calendar composer-url="/historia"></ig-calendar>
+  </main>
+  <script type="module">
+    import '/ig-calendar/ig-calendar.js';
+    const nav = document.getElementById('menuPanel');
+    if (nav) {
+      nav.innerHTML = `
+        <a href="/video" role="menuitem"><span>🎬 Video</span></a>
+        <a href="/historia" role="menuitem"><span>📱 Historia</span></a>
+        <a href="/feed" role="menuitem"><span>🖼️ Feed</span></a>
+        <a href="/calendario" class="active" role="menuitem"><span>📅 Calendario</span></a>
+      `;
+    }
+    const btn = document.getElementById('menuBtn');
+    const panel = document.getElementById('menuPanel');
+    btn?.addEventListener('click', () => { const open = panel.classList.toggle('open'); btn.setAttribute('aria-expanded', open); });
+    document.addEventListener('click', e => { if (!btn?.contains(e.target) && !panel?.contains(e.target)) { panel?.classList.remove('open'); btn?.setAttribute('aria-expanded', 'false'); } });
+  </script>
+</body>
+</html>
