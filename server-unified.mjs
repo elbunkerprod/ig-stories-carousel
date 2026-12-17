@@ -21,6 +21,55 @@ import { pipeline } from "node:stream/promises";
 import { getBeats } from "./lib/b2.mjs";
 import { SERVICIOS, generarTextoPrecios } from "./ig-story/services.config.js";
 
+// --- Servicios desde Neon DB (con fallback a services.config.js) ---
+let _neonSql = null;
+function dbSql() {
+  if (_neonSql) return _neonSql;
+  const url = process.env.BUNKER_DATABASE_URL;
+  if (!url || url.includes("SENSITIVE")) return null;
+  return { url };
+}
+
+async function handleServices(request, response, url) {
+  const debug = url.searchParams.get("debug") === "1";
+  const cfg = dbSql();
+  if (!cfg) {
+    return sendJson(response, 200, {
+      source: "config",
+      services: SERVICIOS,
+      note: "BUNKER_DATABASE_URL no configurada; usando services.config.js",
+    });
+  }
+  try {
+    const { neon } = await import("@neondatabase/serverless");
+    const sql = neon(cfg.url);
+    if (debug) {
+      const tables = await sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1`;
+      const columns = await sql`SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position`;
+      return sendJson(response, 200, {
+        debug: true,
+        tables: tables.map((t) => t.table_name),
+        columns,
+      });
+    }
+    // Descubrir tablas de servicios/packs/licencias y devolver filas crudas
+    const found = await sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND (table_name ILIKE '%servic%' OR table_name ILIKE '%plan%' OR table_name ILIKE '%product%' OR table_name ILIKE '%pack%' OR table_name ILIKE '%licen%' OR table_name ILIKE '%price%' OR table_name ILIKE '%precio%') ORDER BY 1`;
+    const data = {};
+    for (const t of found) {
+      const name = String(t.table_name).replace(/[^a-zA-Z0-9_]/g, "");
+      if (!name) continue;
+      data[name] = await sql.query(`SELECT * FROM "${name}" LIMIT 500`);
+    }
+    return sendJson(response, 200, { source: "db", tables: data });
+  } catch (error) {
+    return sendJson(response, 200, {
+      source: "config",
+      services: SERVICIOS,
+      error: error.message ?? "Error consultando la base de datos",
+    });
+  }
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = resolve(__filename, "..");
 // En Vercel el archivo se bundlea dentro de /var/task/api, así que la raíz real
@@ -1211,6 +1260,10 @@ async function route(request, response) {
 
   if (pathname === "/api/save-image" && request.method === "POST") {
     return handleSaveImage(request, response, url);
+  }
+
+  if (pathname === "/api/services" && request.method === "GET") {
+    return handleServices(request, response, url);
   }
 
   // 404
