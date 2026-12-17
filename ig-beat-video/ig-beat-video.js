@@ -538,16 +538,61 @@ export class BeatVideoComposer extends HTMLElement {
       }
     }
     
-    // Fallback: client-side solo video (sin audio AAC - requiere encoder AAC no disponible en browser)
-    const {chunks} = await this.encodeH264({fps:cl.fps,frames:cl.frames,duration:cl.duration,amps:cl.amps,onProgress, avcFormat:"avc"});
+    // Fallback: client-side con mp4-muxer (video + audio AAC vía AudioEncoder si está disponible)
+    const enc = await this.encodeH264({fps:cl.fps,frames:cl.frames,duration:cl.duration,amps:cl.amps,onProgress, avcFormat:"avc"});
     onProgress?.({phase:"audio",frame:cl.frames,frames:cl.frames});
-    const wav=encodeWavBlob(cl.segment,cl.duration);
     this._drawPoster();
     onProgress?.({phase:"mux",progress:0});
-    await this._downloadMP4ClientSide({chunks, avcFormat:"avc"}, wav, cl.duration, this.beat?.slug, onProgress);
+    await this._downloadMP4ClientSide(enc, cl, onProgress);
   }
 
-  async _downloadMP4ClientSide({chunks, avcFormat}, wavBlob, duration, slug, onProgress){
+  /** Codifica PCM a AAC (mp4a.40.2) con AudioEncoder. Devuelve null si no hay soporte. */
+  async _encodeAAC(segment, onProgress){
+    if(!window.AudioEncoder) return null;
+    const channels = Math.min(2, segment.numberOfChannels);
+    const sampleRate = segment.sampleRate;
+    let cfg = null;
+    for(const codec of ["mp4a.40.2","mp4a.40.5"]){
+      try{
+        const sup = await AudioEncoder.isConfigSupported({codec, sampleRate, numberOfChannels:channels, bitrate:192000});
+        if(sup.supported){ cfg = sup.config; break; }
+      }catch{}
+    }
+    if(!cfg) return null;
+    const chunks = [];
+    let fail = null;
+    const enc = new AudioEncoder({
+      output:(ck)=>{ const d=new Uint8Array(ck.byteLength); ck.copyTo(d); chunks.push({data:d,timestamp:ck.timestamp,duration:ck.duration}); },
+      error:(e)=>{ fail = e; }
+    });
+    enc.configure(cfg);
+    // PCM float32 intercalado -> AudioData 'f32'
+    const inter = new Float32Array(segment.length * channels);
+    for(let c=0;c<channels;c++){
+      const src = segment.getChannelData(Math.min(c, segment.numberOfChannels-1));
+      for(let i=0;i<segment.length;i++) inter[i*channels+c] = src[i];
+    }
+    const frameSize = 16384; // samples por chunk de audio
+    for(let pos=0; pos<segment.length; pos+=frameSize){
+      if(fail) throw fail;
+      const len = Math.min(frameSize, segment.length - pos);
+      const ad = new AudioData({
+        format:"f32", sampleRate, numberOfFrames:len, numberOfChannels:channels,
+        timestamp: Math.round((pos / sampleRate) * 1e6),
+        data: inter.subarray(pos*channels, (pos+len)*channels),
+      });
+      enc.encode(ad); ad.close();
+      if(enc.encodeQueueSize > 8) await new Promise(r=>setTimeout(r,0));
+    }
+    onProgress?.({phase:"audio-encode",frame:0,frames:1});
+    await enc.flush(); enc.close();
+    if(fail) throw fail;
+    if(!chunks.length) return null;
+    return {chunks, sampleRate, channels};
+  }
+
+  async _downloadMP4ClientSide(enc, cl, onProgress){
+    const {chunks, avcFormat, decoderConfig} = enc;
     // Cargar mp4-muxer local con cache busting
     let ArrayBufferTarget, Muxer;
     try{
@@ -559,40 +604,51 @@ export class BeatVideoComposer extends HTMLElement {
       throw new Error("No se pudo cargar mp4-muxer local");
     }
 
-    const target=new ArrayBufferTarget();
-    // Solo video (codec avc = H.264 AVCC). Audio AAC requiere encoder no disponible en browser nativo.
-    const muxer=new Muxer({target, fastStart:"in-memory", video:{codec:"avc",width:1080,height:1920,fps:30}});
-
     // Separar chunks de configuración (SPS/PPS) de chunks de video
     const configChunks = chunks.filter(c => c.type === "config");
     const videoChunks = chunks.filter(c => c.type === "key" || c.type === "delta");
+    if(!videoChunks.length) throw new Error("El encoder no produjo frames de video.");
 
-    // mp4-muxer espera el primer chunk como configuración (SPS/PPS en formato AVCC)
-    // Si el encoder ya salida AVCC, los config chunks vienen en formato correcto
-    // Si salió annexb, convertir
-    let configData = null;
-    if(configChunks.length > 0){
-      configData = configChunks[0].data;
-      if(avcFormat === "annexb"){
-        configData = annexBToAvcc(configData);
-      }
+    // Audio AAC client-side si el browser lo soporta (Chrome/Safari sí)
+    let aac = null;
+    try{
+      aac = await this._encodeAAC(cl.segment, onProgress);
+    }catch(e){
+      console.warn("AudioEncoder AAC no disponible, exportando sin audio:", e);
     }
 
-    // Procesar chunks de video
+    // Descripción avcC: chunk "config" (SPS/PPS). En modo avc ya viene en formato AVCC.
+    let configData = configChunks.length ? configChunks[0].data : null;
+    if(configData && avcFormat === "annexb") configData = annexBToAvcc(configData);
+    const firstMeta = configData
+      ? {decoderConfig: {...(decoderConfig || {codec:"avc1.42001E"}), description: configData}}
+      : undefined;
+
+    const target=new ArrayBufferTarget();
+    const muxOptions = {
+      target, fastStart:"in-memory",
+      video:{codec:"avc", width:this.canvas.width, height:this.canvas.height, fps:cl.fps || 30},
+    };
+    if(aac) muxOptions.audio = {codec:"aac", sampleRate:aac.sampleRate, numberOfChannels:aac.channels};
+    const muxer = new Muxer(muxOptions);
+
+    // Chunks de video: timestamps μs -> ms con precisión (sin redondeo que acumule deriva)
+    let meta = firstMeta;
     for(const chunk of videoChunks){
-      const timestampMs = Math.round(chunk.timestamp / 1000); // μs -> ms
-      const durationMs = Math.round(chunk.duration / 1000);   // μs -> ms
       let data = chunk.data;
-      if(avcFormat === "annexb"){
-        data = annexBToAvcc(data);
-      }
-      muxer.addVideoChunkRaw(data, chunk.type, timestampMs, durationMs, configData);
-      configData = null; // Solo pasar config en el primer chunk
+      if(avcFormat === "annexb") data = annexBToAvcc(data);
+      muxer.addVideoChunkRaw(data, chunk.type, chunk.timestamp/1000, chunk.duration/1000, meta);
+      meta = undefined; // la config solo va en el primer chunk
     }
 
-    // NOTA: Audio no incluido en client-side fallback (requiere AAC encoder).
-    // El path principal usa renderOffline (servidor) para audio+video completo.
-    console.warn("Client-side export: video-only MP4 generated. For audio, use server-side renderOffline.");
+    // Chunks de audio AAC
+    if(aac){
+      for(const chunk of aac.chunks){
+        muxer.addAudioChunkRaw(chunk.data, "key", chunk.timestamp/1000, (chunk.duration||0)/1000);
+      }
+    }else{
+      console.warn("Client-side export: video-only MP4 (sin AudioEncoder).");
+    }
 
     await muxer.finalize();
 
@@ -601,7 +657,7 @@ export class BeatVideoComposer extends HTMLElement {
     const mp4Blob = new Blob([arrayBuffer], { type: "video/mp4" });
 
     // Descargar
-    const filename=`beat-${slug||"beat"}-${new Date().toISOString().slice(0,10).replace(/-/g,"")}.mp4`;
+    const filename=`beat-${this.beat?.slug||"beat"}-${new Date().toISOString().slice(0,10).replace(/-/g,"")}.mp4`;
     const url=URL.createObjectURL(mp4Blob);
     const a=document.createElement("a");
     a.href=url;a.download=filename;a.style.display="none";
