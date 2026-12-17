@@ -632,19 +632,20 @@ export class BeatVideoComposer extends HTMLElement {
     if(aac) muxOptions.audio = {codec:"aac", sampleRate:aac.sampleRate, numberOfChannels:aac.channels};
     const muxer = new Muxer(muxOptions);
 
-    // Chunks de video: timestamps μs -> ms con precisión (sin redondeo que acumule deriva)
+    // Chunks de video: mp4-muxer espera timestamps en MICROSEGUNDOS (los divide por 1e6 internamente).
+    // NO convertir a ms: VideoFrame.timestamp y EncodedVideoChunk.timestamp ya están en μs.
     let meta = firstMeta;
     for(const chunk of videoChunks){
       let data = chunk.data;
       if(avcFormat === "annexb") data = annexBToAvcc(data);
-      muxer.addVideoChunkRaw(data, chunk.type, chunk.timestamp/1000, chunk.duration/1000, meta);
+      muxer.addVideoChunkRaw(data, chunk.type, chunk.timestamp, chunk.duration ?? 0, meta);
       meta = undefined; // la config solo va en el primer chunk
     }
 
-    // Chunks de audio AAC
+    // Chunks de audio AAC (mismas unidades: μs)
     if(aac){
       for(const chunk of aac.chunks){
-        muxer.addAudioChunkRaw(chunk.data, "key", chunk.timestamp/1000, (chunk.duration||0)/1000);
+        muxer.addAudioChunkRaw(chunk.data, "key", chunk.timestamp, chunk.duration ?? 0);
       }
     }else{
       console.warn("Client-side export: video-only MP4 (sin AudioEncoder).");
