@@ -5,6 +5,7 @@ const $ = (selector) => document.querySelector(selector);
 const state = {
   beats: [],
   beat: null,
+  igSim: true,
   config: {
     aspect: "9:16",
     duration: 25,
@@ -24,6 +25,56 @@ const state = {
   busy: false,
   searchTimer: 0,
 };
+
+// Module-level functions (must be available before bindEvents/selectBeat)
+let currentView = "player";
+let viewTabs, stageFrame, reelChrome, portadaView, portadaTimer;
+
+function updateReelCaption() {
+  const cap = $("#rcCaption");
+  if (!cap) return;
+  const comp = $("#composer");
+  let text = state.beat?.title || "";
+  try {
+    const descs = typeof comp?._generateDescriptions === "function" ? comp._generateDescriptions() : [];
+    if (descs && descs.length) text = String(descs[0]).split("\n")[0];
+  } catch { /* sin composer todavía */ }
+  cap.textContent = text;
+}
+
+function capturePortada() {
+  const comp = $("#composer");
+  const src = comp && comp.canvas;
+  if (!src || !src.width || !src.height) return;
+  const sq = $("#portadaSquare");
+  const t45 = $("#portada45");
+  const side = Math.min(src.width, src.height);
+  const sx = (src.width - side) / 2;
+  const sy = (src.height - side) / 2;
+  if (sq.width !== 540) { sq.width = 540; sq.height = 540; }
+  const c1 = sq.getContext("2d");
+  c1.drawImage(src, sx, sy, side, side, 0, 0, 540, 540);
+  const cw = src.width;
+  const ch = Math.min(src.height, (src.width * 5) / 4);
+  const cy = (src.height - ch) / 2;
+  if (t45.width !== Math.round(cw)) { t45.width = Math.round(cw); t45.height = Math.round(ch); }
+  const c2 = t45.getContext("2d");
+  c2.drawImage(src, 0, cy, cw, ch, 0, 0, t45.width, t45.height);
+}
+
+function setView(view) {
+  currentView = view;
+  for (const b of viewTabs) b.classList.toggle("active", b.dataset.view === view);
+  stageFrame.style.display = view === "portada" ? "none" : "";
+  reelChrome.hidden = view !== "reel" || !state.igSim;
+  portadaView.classList.toggle("on", view === "portada");
+  clearInterval(portadaTimer);
+  portadaTimer = null;
+  if (view === "portada") {
+    capturePortada();
+    portadaTimer = setInterval(capturePortada, 700);
+  }
+}
 
 const composer = $("#composer");
 const statusBox = $("#status");
@@ -70,70 +121,8 @@ async function loadConfig() {
     state.config.brand = config.brand || state.config.brand;
     state.config.handle = config.handle || state.config.handle;
     state.config.web = config.web || state.config.web;
-
-    $("#brandInput").value = state.config.brand;
-    $("#handleInput").value = state.config.handle;
-    $("#webInput").value = state.config.web;
-    $("#siteLabel").textContent = config.siteUrl.replace(/^https?:\/\//, "");
-
-    applyConfig();
-  } catch (error) {
-    setStatus(`No se pudo leer la configuración: ${error.message}`, "error");
-  }
-}
-
-function renderBeats(beats) {
-  listBox.replaceChildren();
-  $("#beatCount").textContent = String(beats.length);
-
-  if (beats.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "empty";
-    empty.textContent = "No se encontraron beats.";
-    listBox.append(empty);
-    return;
-  }
-
-  for (const beat of beats) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "beat-item";
-    button.dataset.slug = beat.slug;
-    if (state.beat?.slug === beat.slug) button.classList.add("active");
-
-    const cover = document.createElement("img");
-    cover.loading = "lazy";
-    cover.alt = "";
-    cover.src = `/api/cover?src=${encodeURIComponent(beat.coverPath ?? "")}&w=192&q=45`;
-
-    const info = document.createElement("span");
-    info.className = "beat-info";
-
-    const title = document.createElement("span");
-    title.className = "beat-title";
-    title.textContent = beat.title;
-
-    const meta = document.createElement("span");
-    meta.className = "beat-meta";
-    meta.textContent = [
-      beat.genreName || beat.genreSlug,
-      beat.bpm ? `${beat.bpm} BPM` : null,
-      beat.musicalKey,
-      formatDuration(beat.previewDurationSeconds),
-    ]
-      .filter(Boolean)
-      .join(" · ");
-
-    info.append(title, meta);
-
-    const badge = document.createElement("span");
-    badge.className = "beat-badge";
-    badge.textContent = beat.exclusiveAvailable ? "EXC" : "";
-
-    button.append(cover, info);
-    if (beat.exclusiveAvailable) button.append(badge);
-    button.addEventListener("click", () => selectBeat(beat.slug));
-    listBox.append(button);
+  } catch {
+    // Sin config remota, se usan defaults
   }
 }
 
@@ -161,6 +150,7 @@ async function selectBeat(slug) {
     await customElements.whenDefined("ig-beat-video");
     const beat = await api(`/api/beat?slug=${encodeURIComponent(slug)}`);
     state.beat = beat;
+    updateReelCaption();
 
     for (const item of listBox.querySelectorAll(".beat-item")) {
       item.classList.toggle("active", item.dataset.slug === beat.slug);
@@ -206,7 +196,7 @@ async function selectBeat(slug) {
 }
 
 function drawCurrent() {
-  if (!composer?.draw) return;
+  if (!state.beat) return;
   composer.draw(Math.min(1.5, state.config.duration), {
     progress: 0,
     audioTime: 0,
@@ -215,38 +205,7 @@ function drawCurrent() {
   });
 }
 
-function applyConfig({ draw = true } = {}) {
-  state.config.aspect = $("#aspectInput").value;
-  state.config.duration = Number($("#durationInput").value);
-  state.config.offset = Math.max(0, Number($("#offsetInput").value) || 0);
-  state.config.bpm = Math.max(60, Math.min(200, Number($("#bpmInput").value) || 136));
-  state.config.brand = $("#brandInput").value.trim() || "El Búnker";
-  state.config.handle = $("#handleInput").value.trim() || "@elbunkerprod";
-  state.config.web = $("#webInput").value.trim() || "www.elbunker.com.ar";
-  state.config.title = $("#titleInput").value.trim();
-  state.config.showVisualizer = $("#visualizerInput").checked;
-  state.config.grain = $("#grainInput").checked;
-  state.config.showSafe = $("#safeInput").checked;
-  state.config.monitor = $("#monitorInput").checked;
-  state.config.fadeOut = $("#fadeInput").checked;
-  state.config.showMercadoPago = $("#mercadoPagoInput").checked;
-
-  document.body.dataset.aspect = state.config.aspect;
-  $("#offsetLabel").textContent = formatDuration(state.config.offset);
-  $("#durationLabel").textContent = formatDuration(state.config.duration);
-
-  if (composer?.setConfig) {
-    composer.setConfig(state.config);
-    if (draw) drawCurrent();
-  }
-}
-
 async function startPreview() {
-  if (composer.playing) {
-    composer.stop();
-    return;
-  }
-
   if (state.busy) return;
   const button = $("#previewBtn");
 
@@ -273,84 +232,9 @@ async function startPreview() {
   }
 }
 
-function showResult(payload) {
-  const link = document.createElement("a");
-  link.href = payload.url;
-  link.download = payload.filename;
-  link.className = "download";
-  link.textContent = `Descargar ${payload.format.toUpperCase()}`;
-
-  const title = document.createElement("p");
-  title.className = "result-title";
-  title.textContent = `Video listo · ${formatBytes(payload.size)}`;
-
-  const path = document.createElement("code");
-  path.textContent = payload.file;
-
-  resultBox.replaceChildren(title, link, path);
-  if (payload.warning) {
-    const warning = document.createElement("p");
-    warning.className = "warning";
-    warning.textContent = payload.warning;
-    resultBox.append(warning);
-  }
-  resultBox.hidden = false;
-}
-
-async function uploadRecording(result) {
-  setStatus("Convirtiendo a MP4…", "rec");
-  $("#recordLabel").textContent = "Convirtiendo con ffmpeg…";
-
-  const response = await fetch(
-    `/api/render?slug=${encodeURIComponent(state.beat.slug)}&format=mp4`,
-    {
-      method: "POST",
-      headers: { "content-type": result.mime || "video/webm" },
-      body: result.blob,
-    },
-  );
-
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || "Falló la conversión.");
-  showResult(payload);
-}
-
-async function recordRealtime() {
-  setStatus("Grabando en tiempo real…", "rec");
-
-  const result = await composer.record({
-    onProgress: ({ t, duration, progress: ratio }) => {
-      $("#recordBar").style.transform = `scaleX(${ratio})`;
-      $("#recordLabel").textContent = `${formatDuration(t)} / ${formatDuration(duration)}`;
-    },
-  });
-
-  await uploadRecording(result);
-}
-
 async function renderVideo() {
   if (state.busy) return;
-
-  if (!state.beat) {
-    setStatus("Elegí un beat antes de renderizar.", "error");
-    return;
-  }
-
-  const recordBtn = $("#recordBtn");
-  const previewBtn = $("#previewBtn");
-  const pngBtn = $("#pngBtn");
-  const progress = $("#recordProgress");
-  const bar = $("#recordBar");
-
-  if (composer.playing) composer.stop();
-
-  resultBox.hidden = true;
-  recordBtn.disabled = true;
-  previewBtn.disabled = true;
-  pngBtn.disabled = true;
-  progress.hidden = false;
-  bar.style.transform = "scaleX(0)";
-  state.busy = true;
+  const button = $("#recordBtn");
 
   const startedAt = performance.now();
 
@@ -366,8 +250,8 @@ async function renderVideo() {
             encode: `Frame ${frame} / ${frames}`,
             audio: "Armando audio…",
             mux: "Uniendo video y audio…",
-            server: "Procesando en servidor…",
             download: "Descargando…",
+            server: "Enviando a servidor…",
             fallback: "Modo fallback (solo video)…",
             done: "Completado",
           };
@@ -430,7 +314,32 @@ async function exportPng({ aspect } = {}) {
   }
 }
 
+function showResult(payload) {
+  const link = document.createElement("a");
+  link.href = payload.url;
+  link.download = payload.filename;
+  link.className = "download";
+  link.textContent = `Descargar ${payload.format.toUpperCase()}`;
+
+  const title = document.createElement("p");
+  title.className = "result-title";
+  title.textContent = `Video listo · ${formatBytes(payload.size)}`;
+
+  const path = document.createElement("code");
+  path.textContent = payload.file;
+
+  resultBox.replaceChildren(title, link, path);
+  resultBox.hidden = false;
+}
+
 function bindEvents() {
+  // Initialize module-level DOM references
+  viewTabs = document.querySelectorAll(".view-tab");
+  stageFrame = $("#stageFrame");
+  reelChrome = $("#reelChrome");
+  portadaView = $("#portadaView");
+  portadaTimer = null;
+
   $("#searchInput").addEventListener("input", (event) => {
     const query = event.target.value;
     clearTimeout(state.searchTimer);
@@ -451,6 +360,19 @@ function bindEvents() {
   $("#pngBtn").addEventListener("click", () => exportPng());
   $("#coverBtn").addEventListener("click", () => exportPng({ aspect: "4:5" }));
 
+  const rcSpeed = $("#rcSpeed");
+  if (rcSpeed) {
+    rcSpeed.addEventListener("click", () => {
+      const comp = $("#composer");
+      if (!comp) return;
+      comp.press("fast");
+      rcSpeed.classList.toggle("on", (comp.audio?.playbackRate || 1) > 1);
+    });
+  }
+
+  for (const b of viewTabs) b.addEventListener("click", () => setView(b.dataset.view));
+  updateReelCaption();
+
   for (const id of [
     "aspectInput",
     "durationInput",
@@ -470,9 +392,14 @@ function bindEvents() {
     "monitorInput",
     "fadeInput",
     "mercadoPagoInput",
+    "igSimInput",
   ]) {
     $(`#${id}`).addEventListener("change", () => applyConfig());
   }
+  $("#igSimInput").addEventListener("change", () => {
+    state.igSim = $("#igSimInput").checked;
+    setView(currentView);
+  });
 
   $("#offsetInput").addEventListener("input", () => applyConfig());
   $("#offsetInput").addEventListener("change", () => applyConfig());

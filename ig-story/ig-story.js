@@ -828,10 +828,10 @@ export class IgStoryComposer extends HTMLElement {
         ctx.fillStyle = inverse; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         ctx.fillText(s.web, W - S(90) - w - S(14), safeTop + S(62));
       }
-      // Stack anclado abajo: se construye hacia arriba desde el CTA, así nada se
-      // solapa con el botón, el footer ni la zona segura en ninguna ratio.
+      // Stack anclado abajo, orden top→bottom: headline → precio → badge → features → subline.
+      // El precio queda PEGADO arriba del cartel de cuotas (petición del usuario).
       const ctaTop = safeBottom - S(220); // top del botón CTA (alto S(96))
-      const minTop = safeTop + S(40);     // límite superior para el badge
+      const minTop = safeTop + S(40);     // límite superior para el headline
       const badge = String(s.promoText || '');
       // 1) Subline (hasta 3 líneas): su última baseline abrazá al CTA
       const st = fitText(ctx, s.subline, S(860), 3, S(28), S(20), 400);
@@ -840,48 +840,48 @@ export class IgStoryComposer extends HTMLElement {
       // 2) Headline (se mide primero: define el tamaño del precio)
       const t = fitText(ctx, String(s.headline || ''), S(890), 2, S(84), S(48), 800);
       const headLH = t.size * 1.1;
-      // 3) Precio: una línea sobre la subline (se mide primero: las features lo despejan)
       const ps = Math.min(S(56), t.size * 0.62);
-      const precioBaseline = s.precioLine ? subStart - S(26) : null;
-      // 4) Features: bullets chicos arriba del precio; solo si hay lugar vertical
       const features = (Array.isArray(s.features) ? s.features : []).map((f) => String(f || '').trim()).filter(Boolean).slice(0, 4);
-      let feat = null;
-      if (features.length) {
-        const fitted = features.map((f) => fitText(ctx, `· ${f}`, S(860), 1, S(22), S(18), 400));
-        const fSize = Math.min(...fitted.map((f) => f.size));
-        const fLines = fitted.flatMap((f) => f.lines);
-        const fLH = fSize * 1.4;
-        // La última línea despeja la altura real del precio (o de la subline): sin tocar sus mayúsculas
-        const below = precioBaseline !== null ? ps : st.size;
-        const fLast = (precioBaseline !== null ? precioBaseline : subStart) - Math.max(S(30), below * 1.1);
-        const fFirst = fLast - (fLines.length - 1) * fLH;
-        const headFirstSim = fFirst - S(34) - (t.lines.length - 1) * headLH;
-        if (headFirstSim - t.size >= minTop + (badge ? S(64) : 0)) feat = { lines: fLines, size: fSize, lh: fLH, first: fFirst };
+      // 3) Layout bottom-up; si desborda el techo, se descartan las features
+      function layoutOferta(withFeat) {
+        let feat = null;
+        if (withFeat && features.length) {
+          const fitted = features.map((f) => fitText(ctx, `· ${f}`, S(860), 1, S(22), S(18), 400));
+          const fSize = Math.min(...fitted.map((f) => f.size));
+          const fLines = fitted.flatMap((f) => f.lines);
+          const fLH = fSize * 1.4;
+          const fLast = subStart - Math.max(S(30), st.size * 1.1) - (fLines.length - 1) * fLH;
+          feat = { lines: fLines, size: fSize, lh: fLH, first: fLast };
+        }
+        const aboveFeat = feat ? feat.first : subStart;
+        const badgeH = badge ? S(52) : 0;
+        const badgeTop = badge ? aboveFeat - S(24) - badgeH : null;
+        const aboveBadge = badgeTop !== null ? badgeTop : aboveFeat;
+        const precioBaseline = s.precioLine ? aboveBadge - S(16) : null;
+        const abovePrecio = precioBaseline !== null ? precioBaseline - ps * 1.15 : aboveBadge;
+        const headFirst = abovePrecio - S(34) - (t.lines.length - 1) * headLH;
+        return { feat, badgeTop, badgeH, precioBaseline, headFirst, ok: headFirst - t.size >= minTop };
       }
-      // 5) Headline: su última baseline queda bajo el precio (o bajo las features)
-      const headAnchor = feat ? feat.first : (precioBaseline !== null ? precioBaseline : subStart);
-      const headFirst = headAnchor - S(34) - (t.lines.length - 1) * headLH;
-      // Dibujo (de abajo hacia arriba): subline → features → precio → headline → badge
+      const L = layoutOferta(true).ok ? layoutOferta(true) : layoutOferta(false);
+      // Dibujo (de abajo hacia arriba): subline → features → badge → precio → headline
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = muted;
       drawLines(ctx, st.lines, S(90), subStart, subLH, 'left');
-      if (feat) { ctx.fillStyle = muted; drawLines(ctx, feat.lines, S(90), feat.first, feat.lh, 'left'); }
-      if (s.precioLine) {
-        const pt = fitText(ctx, String(s.precioLine), S(890), 1, ps, S(28), 800);
-        ctx.fillStyle = accent;
-        drawLines(ctx, pt.lines, S(90), precioBaseline, pt.size * 1.15, 'left');
-      }
-      ctx.fillStyle = txt;
-      drawLines(ctx, t.lines, S(90), headFirst, headLH, 'left');
-      // Badge "N cuotas sin interés" / "% OFF": pill chica, nunca protagonista
+      if (L.feat) { ctx.fillStyle = muted; drawLines(ctx, L.feat.lines, S(90), L.feat.first, L.feat.lh, 'left'); }
       if (badge) {
         ctx.font = `800 ${S(24)}px ${FONT}`;
         const bwBadge = ctx.measureText(badge).width + S(44);
-        const bTop = Math.max(minTop, headFirst - t.size - S(64));
-        ctx.fillStyle = accent; roundRect(ctx, S(90), bTop, bwBadge, S(52), S(14)); ctx.fill();
+        ctx.fillStyle = accent; roundRect(ctx, S(90), L.badgeTop, bwBadge, L.badgeH, S(14)); ctx.fill();
         ctx.fillStyle = inverse; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-        ctx.fillText(badge, S(112), bTop + S(36));
+        ctx.fillText(badge, S(112), L.badgeTop + S(36));
       }
+      if (s.precioLine) {
+        const pt = fitText(ctx, String(s.precioLine), S(890), 1, ps, S(28), 800);
+        ctx.fillStyle = accent;
+        drawLines(ctx, pt.lines, S(90), L.precioBaseline, pt.size * 1.15, 'left');
+      }
+      ctx.fillStyle = txt;
+      drawLines(ctx, t.lines, S(90), L.headFirst, headLH, 'left');
       // CTA + footer (posiciones de siempre, ancladas a ctaTop)
       const cta = String(s.cta || '').trim();
       if (cta) {

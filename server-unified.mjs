@@ -1509,32 +1509,100 @@ const ALLOWED_IMAGE_QUALITIES = new Set([40, 45, 55, 70, 75, 80]);
 const coverCache = new Map();
 const COVER_CACHE_MAX_BYTES = 80 * 1024 * 1024;
 
-async function fetchCoverBuffer(src, width, quality) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+const COVER_FETCH_TIMEOUT_MS = 15_000;
 
-  try {
-    const response = await fetch(src, {
-      signal: AbortSignal.timeout(30_000),
-      headers: {
-        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        referer: siteBase(),
-      },
-    });
+// Headers "de navegador": el CDN de WordPress rechaza (403) peticiones
+// server-side con headers mínimos cuando vienen de IPs de datacenter.
+const COVER_REQUEST_HEADERS = {
+  "user-agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+  accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+  "accept-language": "es-AR,es;q=0.9,en;q=0.8",
+  "sec-fetch-dest": "image",
+  "sec-fetch-mode": "no-cors",
+  "sec-fetch-site": "cross-site",
+};
 
-    if (!response.ok || !response.body) {
-      throw new Error(`No se pudo descargar la imagen (${response.status})`);
+/**
+ * Detecta el MIME real de la portada por magic bytes. Se usa porque sin sharp
+ * no se re-codifica: los bytes viajan crudos y el Content-Type debe decir la
+ * verdad (antes se anunciaba image/webp siempre, y un JPEG bajo ese header
+ * hace que decoders estrictos descartan la imagen).
+ */
+function sniffImageType(buffer, contentType) {
+  if (buffer.length >= 12) {
+    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
+    if (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    )
+      return "image/png";
+    if (buffer.slice(0, 3).toString("latin1") === "GIF") return "image/gif";
+    if (
+      buffer.slice(0, 4).toString("latin1") === "RIFF" &&
+      buffer.slice(8, 12).toString("latin1") === "WEBP"
+    )
+      return "image/webp";
+    if (buffer.slice(4, 8).toString("latin1") === "ftyp") {
+      const brand = buffer.slice(8, 12).toString("latin1");
+      if (brand.startsWith("avi")) return "image/avif";
     }
-
-    const arrayBuffer = await response.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    // Sharp would be ideal for resize, but we'll just return original for now
-    // TODO: Add sharp for proper resize
-    return { buffer, type: "image/webp" };
-  } finally {
-    clearTimeout(timeout);
   }
+  const declared = String(contentType ?? "").split(";")[0].trim().toLowerCase();
+  return declared.startsWith("image/") ? declared : "application/octet-stream";
+}
+
+/** Espejo Photon (i0.wp.com) como respaldo para hosts de WordPress.com. */
+function photonMirrorUrl(src) {
+  try {
+    const parsed = new URL(src);
+    if (!/(^|\.)wordpress\.com$/i.test(parsed.hostname)) return null;
+    return `https://i0.wp.com/${parsed.hostname}${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCoverBuffer(src, width, quality) {
+  const candidates = [src];
+  const mirror = photonMirrorUrl(src);
+  if (mirror) candidates.push(mirror);
+
+  let lastError = null;
+
+  for (const candidate of candidates) {
+    try {
+      const response = await fetch(candidate, {
+        signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
+        headers: { ...COVER_REQUEST_HEADERS, referer: `${siteBase()}/` },
+      });
+
+      if (!response.ok || !response.body) {
+        lastError = new Error(`No se pudo descargar la imagen (${response.status})`);
+        continue;
+      }
+
+      const arrayBuffer = await response.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      if (buffer.length === 0) {
+        lastError = new Error("La portada llegó vacía.");
+        continue;
+      }
+
+      // Sharp would be ideal for resize, but we'll just return original for now
+      // TODO: Add sharp for proper resize
+      return {
+        buffer,
+        type: sniffImageType(buffer, response.headers.get("content-type")),
+      };
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+    }
+  }
+
+  throw lastError ?? new Error("No se pudo obtener la portada.");
 }
 
 function pruneCoverCache() {

@@ -51,13 +51,13 @@ const ASPECTS = {
     genreTracking: 4,
     metaSize: 21,
     metaGap: 18,
-    // Waveform y timeline
-    waveTop: 1162,
+    // Waveform y timeline (angostas: no pisan la columna de acciones de IG)
+    waveTop: 1180,
     waveHeight: 56,
     waveBars: 72,
     waveGap: 3,
     // Progress bar
-    progressTop: 1260,
+    progressTop: 1278,
     progressHeight: 6,
     // Time labels
     timeLeft: 80,
@@ -74,13 +74,13 @@ const ASPECTS = {
     speedX: 954,        // columna derecha, justo encima del "me gusta"
     speedY: 960,
     playY: 1070,        // bajado para dar aire a la línea de BPM/key
-    // Bio arriba (ocupa el lugar que tenía el botón MP) y MP debajo del corte 4:5
-    bioTop: 1400,
+    // Bio arriba del waveform; bloque MP debajo, todo dentro de zona segura (≤1500)
+    bioTop: 950,
     bioSize: 20,
-    mpPointsTop: 1540,
+    mpPointsTop: 1230,
     mpPointSize: 20,
-    mpPointGap: 32,
-    mpTop: 1690,
+    mpPointGap: 30,
+    mpTop: 1330,
     mpBtnWidth: 720,
     mpBtnHeight: 100,
     mpBtnRadius: 12,
@@ -109,11 +109,11 @@ const ASPECTS = {
     genreTracking: 4,
     metaSize: 17,
     metaGap: 16,
-    waveTop: 820,
+    waveTop: 720,
     waveHeight: 50,
     waveBars: 60,
     waveGap: 3,
-    progressTop: 905,
+    progressTop: 810,
     progressHeight: 5,
     timeLeft: 60,
     timeRight: 1020,
@@ -127,12 +127,12 @@ const ASPECTS = {
     speedX: 954,
     speedY: 700,
     playY: 780,
-    bioTop: 930,
+    bioTop: 615,
     bioSize: 16,
-    mpPointsTop: 985,
+    mpPointsTop: 840,
     mpPointSize: 17,
-    mpPointGap: 28,
-    mpTop: 1090,
+    mpPointGap: 26,
+    mpTop: 925,
     mpBtnWidth: 760,
     mpBtnHeight: 92,
     mpBtnRadius: 12,
@@ -324,7 +324,7 @@ export class BeatVideoComposer extends HTMLElement {
       .then(l=>{this._mpLogo=l;if(this.ready)this._drawPoster();}).catch(()=>{});
   }
 
-  _drawPoster(){if(!this.ctx||!this.layout)return;this.draw(Math.min(1.5,this.config.duration),{progress:0,audioTime:0,duration:this.config.duration,amp:0,preview:true});}
+  _drawPoster(){if(!this.ctx||!this.layout)return;if(this._pausedT!=null){const t=this._pausedT;const dur=this._clipDuration||this.config.duration;this.draw(t,{progress:dur?t/dur:0,audioTime:t,duration:dur,amp:this._amp,preview:true,paused:true});}else{this.draw(Math.min(1.5,this.config.duration),{progress:0,audioTime:0,duration:this.config.duration,amp:0,preview:true});}}
   disconnectedCallback(){this.stop();}
 
   setConfig(p={}){const pa=this.config.aspect;this.config={...this.config,...p};if(!this._built||!this.layout)return this.config;if(this.config.aspect!==pa)this._rebuildLayout();this._drawPoster();return this.config;}
@@ -337,6 +337,12 @@ export class BeatVideoComposer extends HTMLElement {
     // Portada con timeout: nunca bloquea la carga del beat
     if(beat.coverUrl){
       this.cover=await this._loadImage(beat.coverUrl,8000);
+      // Reintento único: si el proxy falló una vez (403/502 transitorio del
+      // upstream), el segundo intento resuelve porque queda cacheado server-side.
+      if(!this.cover&&this.beat?.slug===beat.slug){
+        await new Promise(r=>setTimeout(r,600));
+        if(this.beat?.slug===beat.slug)this.cover=await this._loadImage(beat.coverUrl,10000);
+      }
       if(this.cover){
         try{this._dominantColor=await this._extractDominantColor(this.cover);}catch{}
         this._prepareBackground();
@@ -617,12 +623,19 @@ export class BeatVideoComposer extends HTMLElement {
       console.warn("AudioEncoder AAC no disponible, exportando sin audio:", e);
     }
 
-    // Descripción avcC: chunk "config" (SPS/PPS). En modo avc ya viene en formato AVCC.
-    let configData = configChunks.length ? configChunks[0].data : null;
+    // Descripción avcC (SPS/PPS). IMPORTANTE: Chrome/Edge NO emiten chunks tipo "config"
+    // (verificado empíricamente: 0 chunks "config"); el AVCDecoderConfigurationRecord
+    // llega SOLO vía meta.decoderConfig.description en el primer chunk de video.
+    // mp4-muxer sin description escribe un avcC vacío → el reproductor no puede inicializar
+    // el decoder → video en blanco (con audio, que mp4-muxer genera solo). Por eso el
+    // fallback a decoderConfig.description: si no hay description, mejor fallar explícito
+    // que entregar un MP4 con pista de video irrecuperable.
+    let configData = configChunks.length
+      ? configChunks[0].data
+      : (decoderConfig?.description ?? null);
     if(configData && avcFormat === "annexb") configData = annexBToAvcc(configData);
-    const firstMeta = configData
-      ? {decoderConfig: {...(decoderConfig || {codec:"avc1.42001E"}), description: configData}}
-      : undefined;
+    if(!configData) throw new Error("El encoder no proveyó SPS/PPS (decoderConfig.description); el MP4 exportado tendría video irrecuperable.");
+    const firstMeta = {decoderConfig: {...(decoderConfig || {codec:"avc1.42001E"}), description: configData}};
 
     const target=new ArrayBufferTarget();
     const muxOptions = {
@@ -698,6 +711,7 @@ export class BeatVideoComposer extends HTMLElement {
 
   async start({record=false,onProgress,onDone}={}){
     if(this.playing)this.stop();
+    this._pausedT=null;
     // Espera el waveform como máximo 6s; si no está listo, arranca igual (barras sintéticas).
     if(this._waveformReady)await Promise.race([this._waveformReady,new Promise(r=>setTimeout(r,6000))]);
     await this._ensureAudioReady();this._ensureGraph();if(this._actx.state==="suspended")await this._actx.resume();this._monitor.gain.value=this.config.monitor?1:0;
@@ -712,7 +726,7 @@ export class BeatVideoComposer extends HTMLElement {
     });
   }
 
-  stop(){if(!this.playing){this.audio.pause();return;}this.playing=false;cancelAnimationFrame(this._raf);this.audio.pause();this._stopLoop?.();}
+  stop(){if(!this.playing){this.audio.pause();return;}this.playing=false;cancelAnimationFrame(this._raf);this.audio.pause();this._pausedT=clamp((this.audio.currentTime||0)-(this._clipOffset||0),0,this._clipDuration||0);this._drawPoster();this._stopLoop?.();}
 
   async record(o={}){let r=null;await this.start({...o,record:true,onDone:p=>{r=p;o.onDone?.(p);}});if(!r)throw new Error("Record empty");return r;}
 
@@ -729,7 +743,16 @@ export class BeatVideoComposer extends HTMLElement {
     const isUIAction = ["info","like","comments","share"].includes(id);
     if(!this.playing && !isUIAction){this.dispatchEvent(new CustomEvent("bunker-start",{bubbles:true,composed:true}));return;}
     const a=this.audio;
-    if(id==="play")a.paused?a.play():a.pause();
+    if(id==="play"){
+      if(a.paused){
+        a.play();
+        this.playing=true;
+      }else{
+        a.pause();
+        this.playing=false;
+      }
+    }
+    else if(id==="mute"){this._toggleMute();}
     else if(id==="fast"){const v=2;a.preservesPitch=false;a.playbackRate=a.playbackRate===v?1:v;}
     else if(id==="mute")this._toggleMute();
     else if(id==="info")this._toggleInfo();
@@ -739,7 +762,7 @@ export class BeatVideoComposer extends HTMLElement {
   }
 
   // Hit test methods for new controls
-  _hitTestMute(x,y){const L=this.layout;const cx=L.W/2;const cy=L.padCenterY-120;const r=28;return Math.hypot(x-cx,y-cy)<=28;}
+  _hitTestMute(x,y){const L=this.layout;const cx=L.W/2;const cy=L.muteY??L.padCenterY-120;const r=28;return Math.hypot(x-cx,y-cy)<=28;}
   _hitTestPlay(x,y){const L=this.layout;const cx=L.W/2;const cy=L.playY??L.padCenterY;const r=L.playY?44:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
   _hitTestSpeed(x,y){const L=this.layout;const cx=L.speedX??L.padRightX;const cy=L.speedY??L.padCenterY;const r=L.speedY?44:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
   _hitTestInfo(x,y){const L=this.layout;const cx=L.W-80;const cy=80;const r=24;return Math.hypot(x-cx,y-cy)<=24;}
@@ -775,7 +798,6 @@ export class BeatVideoComposer extends HTMLElement {
       // Check new controls first
       if(this._hitTestMute(x,y)){this._toggleMute();return;}
       if(this._hitTestPlay(x,y)){this.press("play");return;}
-      if(this._hitTestSpeed(x,y)){this.press("fast");return;}
       if(this._hitTestLike(x,y)){this._toggleLike();return;}
       if(this._hitTestComment(x,y)){this._toggleComments();return;}
       if(this._hitTestShare(x,y)){this._triggerShare();return;}
@@ -839,6 +861,18 @@ export class BeatVideoComposer extends HTMLElement {
 
     // 7. BIO + MP
     this._drawBioAndMP(t,fd);
+
+    // Pausa estilo Reel: frame oscurecido + glyph de play centrado
+    if(st.paused){
+      ctx.save();
+      ctx.fillStyle="rgba(0,0,0,.38)";ctx.fillRect(0,0,W,H);
+      const pcx=W/2,pcy=H/2,pr=Math.max(48,W*0.062);
+      ctx.fillStyle="rgba(250,250,250,.94)";
+      ctx.beginPath();ctx.arc(pcx,pcy,pr,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=BLACK;
+      ctx.beginPath();ctx.moveTo(pcx-pr*0.3,pcy-pr*0.48);ctx.lineTo(pcx-pr*0.3,pcy+pr*0.48);ctx.lineTo(pcx+pr*0.55,pcy);ctx.closePath();ctx.fill();
+      ctx.restore();
+    }
 
     // Safe guides (preview only)
     if(pv&&this.config.showSafe&&this.guides)this._drawSafeArea();
@@ -983,7 +1017,7 @@ export class BeatVideoComposer extends HTMLElement {
     const safeGap=6;
     const wy=L.waveTop,wh=L.waveHeight,bs=L.waveBars,gp=L.waveGap;
     const sx=L.margin+safeGap;
-    const maxX=L.safe.right-safeGap;
+    const maxX=L.safe.right-70; // deja libre la columna de acciones de IG (like/comentarios/share/2x)
     const bw=(maxX-sx-gp*(bs-1))/bs;
     const cy=wy+wh/2;
 
@@ -1001,7 +1035,7 @@ export class BeatVideoComposer extends HTMLElement {
     // Progress bar (misma anchura que waveform)
     const py=L.progressTop;
     const px=L.margin+safeGap;
-    const pw=L.safe.right-L.margin-2*safeGap;
+    const pw=maxX-px; // misma anchura reducida que el waveform
     ctx.fillStyle="rgba(255,255,255,0.1)";roundRectPath(ctx,px,py,pw,L.progressHeight,L.progressHeight/2);ctx.fill();ctx.fillStyle=ACCENT;roundRectPath(ctx,px,py,pw*pr,L.progressHeight,L.progressHeight/2);ctx.fill();
 
     // Times (above progress bar) - alineados a waveform
@@ -1178,10 +1212,8 @@ export class BeatVideoComposer extends HTMLElement {
   _padButtons(){
     const L=this.layout;
     const r=L.padButtonSize/2;
-    // Play/Pausa centro (X=540, Y=960) - zona táctil nativa IG
-    // 2x derecha (X=960) - zona hold nativa IG
     return [
-      {id:"fast",sym:"forward",x:L.speedX??L.padRightX,y:L.speedY??L.padCenterY,r,label:L.speedY?"":"2x",rail:!!L.speedY},
+      {id:"mute",sym:"mute",x:L.padCenterX,y:L.muteY??L.padCenterY-120,r:28,label:"mutear",visualOnly:true},
       {id:"play",sym:"pause",x:L.padCenterX,y:L.playY??L.padCenterY,r:L.playY?44:r,label:L.playY?"":"play / pausa"},
     ];
   }
@@ -1209,6 +1241,12 @@ export class BeatVideoComposer extends HTMLElement {
         ctx.font=`bold ${Math.round(k*1.5)}px Arial`;
         ctx.textAlign="center";ctx.textBaseline="middle";
         ctx.fillText("i",b.x,b.y+1);
+      }else if(b.sym==="mute"){
+        // Mute: speaker with slash
+        ctx.fillStyle=on?BLACK:WHITE;
+        ctx.font=`bold ${Math.round(k*1.2)}px Arial`;
+        ctx.textAlign="center";ctx.textBaseline="middle";
+        ctx.fillText("🔇",b.x,b.y+1);
       }else if(b.sym==="forward"){
         // Fast forward: text "2x" instead of icon
         ctx.fillStyle=on?BLACK:WHITE;
@@ -1293,34 +1331,6 @@ export class BeatVideoComposer extends HTMLElement {
     ctx.fillText(this._copyBtnState?"✅ Copiado!":"📋 Copiar descripción",W/2,copyBtnY+copyBtnH/2);
 
     ctx.restore();
-  }
-
-  _generateDescriptions(){
-    const b=this.beat;if(!b)return[];
-    const title=(b.title||"Beat").replace(/^💿\s*"/,"").replace(/^🐐\s*"/,"").replace(/^🐉\s*"/,"").replace(/".*$/,"").trim();
-    const genre=(b.genreName||b.genreSlug||"Beat").toUpperCase();
-    const bpm=b.bpm?`${b.bpm} BPM`:"—";
-    const key=b.musicalKey||"–";
-    const maker=(b.authors?.[0]||"El Búnker").split(" ")[0];
-    const price=b.priceArs||35000;
-    const priceFmt=new Intl.NumberFormat("es-AR").format(price);
-    const web=this.config.web||"elbunker.com.ar";
-    const keyEmoji={"A":"🅰️","A#":"🅰️","Bb":"🅱️","B":"🅱️","C":"🅲","C#":"🅲","Db":"🅳","D":"🅳","D#":"🅳","Eb":"🅴","E":"🅴","F":"🅵","F#":"🅵","Gb":"🅶","G":"🅶","G#":"🅶","Ab":"🅰️"}[key.replace(/m$/,"")]||"🎹";
-    const base=`${title} — ${genre} ${keyEmoji} ${key} · ${bpm}`;
-
-    const reasons=[
-      "Evitás problemas de copyright y strikes 🎯",
-      "Instrumentales que no se viralizan antes de tu release 🔒",
-      "Monetizás tu música sin reclamos de terceros 💰",
-      "Proyectos únicos con beats que no usan 1000 personas más ✨"
-    ];
-
-    return [
-      `${base}\n\nProducido por ${maker} 🎧\nLicencias comerciales desde $${priceFmt} ARS 📝\n\n${reasons[0]}\n${web}`,
-      `${base}\n\nBeatmaker: ${maker} 🎹\nLicencias desde $${priceFmt} ARS 💎\n\n${reasons[1]}\n${web}`,
-      `${base}\n\n${maker} en la producción 🔥\nComercial desde $${priceFmt} ARS 📄\n\n${reasons[2]}\n${web}`,
-      `${base}\n\nHecho por ${maker} 🎵\nLicencia WAV desde $${priceFmt} ARS ✅\n\n${reasons[3]}\n${web}`
-    ];
   }
 
   // Comment drawer
@@ -1431,6 +1441,7 @@ export class BeatVideoComposer extends HTMLElement {
     const price=b.priceArs||35000;
     const priceFmt=new Intl.NumberFormat("es-AR").format(price);
     const web=this.config.web||"elbunker.com.ar";
+    const cta="📩 Enviá tu consulta por aquí";
     const keyEmoji={"A":"🅰️","A#":"🅰️","Bb":"🅱️","B":"🅱️","C":"🅲","C#":"🅲","Db":"🅳","D":"🅳","D#":"🅳","Eb":"🅴","E":"🅴","F":"🅵","F#":"🅵","Gb":"🅶","G":"🅶","G#":"🅶","Ab":"🅰️"}[key.replace(/m$/,"")]||"🎹";
     const base=`${title} — ${genre} ${keyEmoji} ${key} · ${bpm}`;
 
@@ -1442,10 +1453,10 @@ export class BeatVideoComposer extends HTMLElement {
     ];
 
     return [
-      `${base}\n\nProducido por ${maker} 🎧\nLicencias comerciales desde $${priceFmt} ARS 📝\n\n${reasons[0]}\n${web}`,
-      `${base}\n\nBeatmaker: ${maker} 🎹\nLicencias desde $${priceFmt} ARS 💎\n\n${reasons[1]}\n${web}`,
-      `${base}\n\n${maker} en la producción 🔥\nComercial desde $${priceFmt} ARS 📄\n\n${reasons[2]}\n${web}`,
-      `${base}\n\nHecho por ${maker} 🎵\nLicencia WAV desde $${priceFmt} ARS ✅\n\n${reasons[3]}\n${web}`
+      `${base}\n\nProducido por ${maker} 🎧\nLicencias comerciales desde $${priceFmt} ARS 📝\n\n${reasons[0]}\n\n${cta}: ${web}`,
+      `${base}\n\nBeatmaker: ${maker} 🎹\nLicencias desde $${priceFmt} ARS 💎\n\n${reasons[1]}\n\n${cta}: ${web}`,
+      `${base}\n\n${maker} en la producción 🔥\nComercial desde $${priceFmt} ARS 📄\n\n${reasons[2]}\n\n${cta}: ${web}`,
+      `${base}\n\nHecho por ${maker} 🎵\nLicencia WAV desde $${priceFmt} ARS ✅\n\n${reasons[3]}\n\n${cta}: ${web}`
     ];
   }
 
