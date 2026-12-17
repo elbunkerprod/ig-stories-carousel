@@ -166,7 +166,29 @@ article{background:#0d0d0f;border:1px solid rgba(255,255,255,.08);border-radius:
 article.agenda{border-left:3px solid #ec4899}
 textarea{width:100%;box-sizing:border-box}
 .precio{color:#a3a3a3}.precio b{color:#ec4899;font-size:18px}
-.main{background:#fafafa;color:#090909;font-weight:700}`;
+.main{background:#fafafa;color:#090909;font-weight:700}
+.toggle-vista{display:flex;gap:4px;background:#121215;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:3px}
+.toggle-vista button{border:none;background:transparent;padding:6px 12px;border-radius:7px;color:#a3a3a3;transition:background .18s,color .18s}
+.toggle-vista button.active{background:#ec4899;color:#fff;font-weight:700}
+.grid-mes{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.dow{text-align:center;font-size:11px;color:#737373;text-transform:uppercase;letter-spacing:.08em;padding:4px 0}
+.dia{position:relative;min-height:64px;background:#0d0d0f;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:6px;font-size:12px;color:#a3a3a3;transition:border-color .15s,background .15s,transform .15s}
+.dia.vacia{background:transparent;border-color:transparent}
+.dia.hoy{border-color:#ec4899}
+.dia.tiene-evento{cursor:pointer;background:#121215;color:#fafafa}
+.dia.tiene-evento:hover{border-color:rgba(236,72,153,.5);transform:translateY(-2px)}
+.dia.tiene-evento:active{transform:scale(.96)}
+.dia .num{font-weight:700}
+.dia .puntos{position:absolute;bottom:6px;left:6px;right:6px;display:flex;gap:3px;flex-wrap:wrap;align-items:center}
+.punto{width:7px;height:7px;border-radius:50%;background:#ec4899}
+.punto.agenda{background:#5AA9FF}
+.punto.mas{width:auto;height:auto;border-radius:6px;background:transparent;font-size:10px;color:#ec4899;font-weight:700}
+.overlay{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity .25s ease}
+.overlay.visible{opacity:1}
+.overlay-panel{width:min(560px,100%);max-height:82vh;overflow-y:auto;background:#0d0d0f;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;box-shadow:0 24px 80px rgba(0,0,0,.7)}
+.overlay-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.overlay-head strong{font-size:15px;text-transform:capitalize}
+@media (max-width:560px){.dia{min-height:48px;font-size:11px}.overlay-panel{padding:10px}}`;
 
 const h = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -181,6 +203,7 @@ class IgCalendar extends HTMLElement {
     const hoy = new Date();
     this.year = Number(this.getAttribute('year')) || (hoy.getMonth() === 11 ? hoy.getFullYear() + 1 : hoy.getFullYear());
     this.mes = 0;
+    this.vista = 'mes'; // 'mes' = vista general (grilla) · 'lista' = tarjetas
     try { this.edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.edits = {}; }
     this.render();
     // Precios reales de la BD: re-renderiza cuando llegan
@@ -266,16 +289,125 @@ class IgCalendar extends HTMLElement {
       : this._estadoServicios === 'config'
         ? h('p', { style: 'margin:10px 0;padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#a3a3a3;font-size:13px', textContent: 'ℹ Sin conexión a la base de datos: precios locales de services.config.js (placeholder).' })
         : '';
+    const toggle = h('div', { className: 'toggle-vista', role: 'group', ariaLabel: 'Vista del calendario' },
+      h('button', { textContent: 'Mes', className: this.vista === 'mes' ? 'active' : '', onclick: () => { this.vista = 'mes'; this.render(); } }),
+      h('button', { textContent: 'Lista', className: this.vista === 'lista' ? 'active' : '', onclick: () => { this.vista = 'lista'; this.render(); } }));
+    // Preservar el overlay abierto (morph) entre re-renders
+    const overlayPrevio = this.shadowRoot.querySelector('.overlay');
+    const contenido = this.vista === 'mes'
+      ? [this._gridMes(mm)]
+      : this.posts.filter((p) => p.scheduled_at.startsWith(mm)).map((p) => this.card(p));
     this.shadowRoot.replaceChildren(
       h('style', { textContent: CSS }),
       h('header', {},
         h('button', { textContent: '‹', ariaLabel: 'Mes anterior', onclick: () => mover(-1) }),
         h('h2', { textContent: nombre }),
         h('button', { textContent: '›', ariaLabel: 'Mes siguiente', onclick: () => mover(1) }),
+        toggle,
         h('button', { textContent: 'Exportar JSON', onclick: () => this.exportar() })),
       aviso,
       h('p', { className: 'precio', textContent: resumen }),
-      ...this.posts.filter((p) => p.scheduled_at.startsWith(mm)).map((p) => this.card(p)));
+      ...contenido);
+    if (overlayPrevio) this.shadowRoot.appendChild(overlayPrevio);
+  }
+
+  // Vista general: grilla del mes con marcadores de eventos
+  _gridMes(mm) {
+    const [y, m] = mm.split('-').map(Number);
+    const startDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // lunes = 0
+    const dias = new Date(y, m, 0).getDate();
+    const now = new Date();
+    const hoyKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const porDia = new Map();
+    for (const p of this.posts) {
+      const k = p.scheduled_at.slice(0, 10);
+      if (!porDia.has(k)) porDia.set(k, []);
+      porDia.get(k).push(p);
+    }
+    const nodes = [];
+    for (const d of ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']) {
+      nodes.push(h('div', { className: 'dow', textContent: d }));
+    }
+    for (let i = 0; i < startDow; i++) nodes.push(h('div', { className: 'dia vacia' }));
+    for (let d = 1; d <= dias; d++) {
+      const key = `${mm}-${String(d).padStart(2, '0')}`;
+      const evs = porDia.get(key) || [];
+      const cell = h('div', {
+        className: `dia${evs.length ? ' tiene-evento' : ''}${key === hoyKey ? ' hoy' : ''}`,
+        title: evs.length ? evs.map((e) => e.titulo).join(' · ') : '',
+      }, h('span', { className: 'num', textContent: String(d) }));
+      cell.dataset.dia = key; // dataset es de solo lectura: se asigna propiedad por propiedad
+      if (evs.length) {
+        const puntos = h('div', { className: 'puntos' });
+        for (const ev of evs.slice(0, 4)) {
+          puntos.appendChild(h('span', { className: `punto${ev.tipo === 'agenda' ? ' agenda' : ''}` }));
+        }
+        if (evs.length > 4) puntos.appendChild(h('span', { className: 'punto mas', textContent: `+${evs.length - 4}` }));
+        cell.appendChild(puntos);
+        cell.addEventListener('click', () => this._abrirDia(key, cell));
+      }
+      nodes.push(cell);
+    }
+    return h('div', { className: 'grid-mes' }, ...nodes);
+  }
+
+  // Morph (FLIP): la celda del día se transforma en la tarjeta del evento,
+  // con la misma suavidad del hamburguesa → X.
+  _abrirDia(dayKey, cell) {
+    const eventos = this.posts.filter((p) => p.scheduled_at.startsWith(dayKey));
+    if (!eventos.length) return;
+    const [y, m, d] = dayKey.split('-');
+    const fecha = new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const overlay = h('div', { className: 'overlay' });
+    const panel = h('div', { className: 'overlay-panel' },
+      h('div', { className: 'overlay-head' },
+        h('strong', { textContent: fecha }),
+        h('button', { textContent: '✕ Cerrar', onclick: () => cerrar() })));
+    for (const ev of eventos) panel.appendChild(this.card(ev));
+    overlay.appendChild(panel);
+    this.shadowRoot.appendChild(overlay);
+
+    let closed = false;
+    const flip = (el, destino) => {
+      const first = destino.getBoundingClientRect();
+      const last = el.getBoundingClientRect();
+      const dx = (first.left + first.width / 2) - (last.left + last.width / 2);
+      const dy = (first.top + first.height / 2) - (last.top + last.height / 2);
+      const sx = Math.max(first.width / last.width, 0.04);
+      const sy = Math.max(first.height / last.height, 0.04);
+      return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+    };
+    const cerrar = () => {
+      if (closed) return;
+      closed = true;
+      window.removeEventListener('keydown', onKey);
+      const cellNow = this.shadowRoot.querySelector(`[data-dia="${dayKey}"]`);
+      if (cellNow) {
+        panel.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1), opacity .28s ease';
+        panel.style.transform = flip(panel, cellNow);
+        panel.style.opacity = '0';
+      }
+      overlay.classList.remove('visible');
+      const done = () => overlay.remove();
+      panel.addEventListener('transitionend', done, { once: true });
+      setTimeout(done, 420);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') cerrar(); };
+    window.addEventListener('keydown', onKey);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) cerrar(); });
+
+    requestAnimationFrame(() => {
+      overlay.classList.add('visible');
+      if (cell && cell.isConnected) {
+        panel.style.transformOrigin = 'center center';
+        panel.style.transform = flip(panel, cell);
+        panel.style.opacity = '0.3';
+        void panel.offsetWidth; // reflow: fija el estado inicial del morph
+        panel.style.transition = 'transform .32s cubic-bezier(.2,.8,.2,1), opacity .26s ease';
+        panel.style.transform = 'translate(0px, 0px) scale(1, 1)';
+        panel.style.opacity = '1';
+      }
+    });
   }
 }
 
