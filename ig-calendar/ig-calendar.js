@@ -36,7 +36,7 @@ export async function cargarServiciosDelBunker() {
           icon: '🎛️',
           descripcion: (s.inclusions || []).slice(0, 4).join(' · '),
           precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
-          caracteristicas: (s.inclusions || []).slice(0, 5),
+          caracteristicas: (Array.isArray(s.caracteristicas) && s.caracteristicas.length ? s.caracteristicas : (s.inclusions || [])).slice(0, 5),
           template: {
             headline: s.nombre,
             subline: (s.inclusions || [])[0] || '',
@@ -126,24 +126,30 @@ export const VARIANTES = {
 export function plantillaDe(post) {
   const p = precioDe(post);
   const v = post.variante || 'cuota';
-  const base = SERVICIOS.find((x) => x.id === post.servicio)?.template;
+  const svc = SERVICIOS.find((x) => x.id === post.servicio);
+  const base = svc?.template;
+  // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
+  // features: inclusiones reales del servicio (config local o BD), máximo 4.
   const out = { headline: post.titulo, subline: post.caption, cta: base?.cta || 'Escribinos',
-    promo: false, promoText: '', template: 'editorial', ratio: '4:5', precio: p };
+    promo: false, promoText: '', template: 'editorial', ratio: '4:5', precio: p, precioLine: '',
+    features: (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4) };
   if (!p) return out;
-  // Si hay cuotas, siempre van juntos: contado, cuotas, total y CFTEA.
   const legal = `Contado ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
+  out.template = 'servicio-precio';
+  out.headline = p.servicio;
+  out.cta = base?.cta || out.cta;
   if (v === 'cuota') {
-    out.headline = `${p.cuotas} cuotas de ${p.cuota}`;
-    out.subline = `${p.servicio}. ${legal}`;
+    out.precioLine = `${p.cuota} × ${p.cuotas}`;
+    out.subline = [post.caption, legal].filter(Boolean).join(' · ');
   } else if (v === 'contado') {
-    out.headline = `${p.servicio} ${p.contado}`;
-    out.subline = p.off ? `Antes ${p.antes}. ${legal}` : legal;
+    out.precioLine = p.contado;
+    out.subline = [post.caption, p.off ? `Antes ${p.antes}.` : '', legal].filter(Boolean).join(' · ');
   } else {
-    out.headline = post.bono || 'Portada incluida';
-    out.subline = `Con tu ${p.servicio}. ${legal}`;
+    out.precioLine = `${p.cuota} × ${p.cuotas}`;
+    out.subline = [post.caption, post.bono || 'Bono incluido', legal].filter(Boolean).join(' · ');
   }
   out.promo = Boolean(p.off);
-  out.promoText = p.off ? `${p.off}% OFF` : '';
+  out.promoText = p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`;
   return out;
 }
 
@@ -155,11 +161,19 @@ export function aplicarPendiente(composer) {
   composer.setConfig(JSON.parse(raw));
 }
 
+// Clave de hoy (YYYY-MM-DD local): la usan los avisos diarios y la grilla.
+const claveHoy = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 const CSS = `
 :host{display:block;max-width:760px;margin:auto;padding:16px;color:#fafafa;font:14px "Segoe UI",system-ui,sans-serif;color-scheme:dark}
 h2{font:700 28px VertigoFLF,"Segoe UI",sans-serif;margin:0;flex:1;text-transform:capitalize}
 header,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 button,select,input,textarea,.file{font:inherit;color:#fafafa;background:#121215;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:8px 12px;cursor:pointer}
+button{transition:transform .18s cubic-bezier(.2,.8,.2,1),background .18s,color .18s,border-color .18s}
+button:active{transform:scale(.96)}
 input[type=number]{width:80px}
 :focus-visible{outline:2px solid #ec4899}
 article{background:#0d0d0f;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px;margin-top:10px;display:grid;gap:8px}
@@ -168,7 +182,7 @@ textarea{width:100%;box-sizing:border-box}
 .precio{color:#a3a3a3}.precio b{color:#ec4899;font-size:18px}
 .main{background:#fafafa;color:#090909;font-weight:700}
 .toggle-vista{display:flex;gap:4px;background:#121215;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:3px}
-.toggle-vista button{border:none;background:transparent;padding:6px 12px;border-radius:7px;color:#a3a3a3;transition:background .18s,color .18s}
+.toggle-vista button{border:none;background:transparent;padding:6px 12px;border-radius:7px;color:#a3a3a3;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .18s,color .18s}
 .toggle-vista button.active{background:#ec4899;color:#fff;font-weight:700}
 .grid-mes{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
 .dow{text-align:center;font-size:11px;color:#737373;text-transform:uppercase;letter-spacing:.08em;padding:4px 0}
@@ -183,12 +197,14 @@ textarea{width:100%;box-sizing:border-box}
 .punto{width:7px;height:7px;border-radius:50%;background:#ec4899}
 .punto.agenda{background:#5AA9FF}
 .punto.mas{width:auto;height:auto;border-radius:6px;background:transparent;font-size:10px;color:#ec4899;font-weight:700}
-.overlay{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity .25s ease}
+.overlay{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity .25s ease;overflow:hidden}
 .overlay.visible{opacity:1}
-.overlay-panel{width:min(560px,100%);max-height:82vh;overflow-y:auto;background:#0d0d0f;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;box-shadow:0 24px 80px rgba(0,0,0,.7)}
+.overlay-panel{width:min(560px,100%);max-width:100%;min-width:0;margin:0 auto;max-height:82vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#0d0d0f;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;box-shadow:0 24px 80px rgba(0,0,0,.7)}
+.overlay-panel article{min-width:0;max-width:100%;box-sizing:border-box}
+.overlay-panel textarea,.overlay-panel input,.overlay-panel select{min-width:0;max-width:100%;box-sizing:border-box}
 .overlay-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .overlay-head strong{font-size:15px;text-transform:capitalize}
-@media (max-width:560px){.dia{min-height:48px;font-size:11px}.overlay-panel{padding:10px}}`;
+@media (max-width:560px){.dia{min-height:48px;font-size:11px}.overlay-panel{width:100%;padding:10px}}`;
 
 const h = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -206,10 +222,13 @@ class IgCalendar extends HTMLElement {
     this.vista = 'mes'; // 'mes' = vista general (grilla) · 'lista' = tarjetas
     try { this.edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.edits = {}; }
     this.render();
+    // Avisos del día (una vez por día): al conectar y cuando llegan los servicios
+    this._avisarHoy();
     // Precios reales de la BD: re-renderiza cuando llegan
     cargarServiciosDelBunker().then((estado) => {
       this._estadoServicios = estado;
       if (this.shadowRoot) this.render();
+      this._avisarHoy();
     });
   }
 
@@ -240,6 +259,62 @@ class IgCalendar extends HTMLElement {
     });
     a.click();
     URL.revokeObjectURL(a.href);
+  }
+
+  // Botón "Activar avisos": pide permiso de notificaciones y confirma con un aviso de prueba.
+  async activarAvisos() {
+    if (typeof Notification === 'undefined') {
+      this._avisoAvisos = 'Tu navegador no soporta avisos del calendario.';
+      this.render();
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      this._avisoAvisos = 'Avisos activados ✓';
+      this._notificarPrueba();
+    } else if (Notification.permission === 'default') {
+      const permiso = await new Promise((resolve) => {
+        const r = Notification.requestPermission((p) => resolve(p));
+        if (r && typeof r.then === 'function') r.then(resolve);
+      });
+      if (permiso === 'granted') {
+        this._avisoAvisos = 'Avisos activados ✓';
+        this._notificarPrueba();
+      } else {
+        this._avisoAvisos = 'Bloqueaste los avisos del calendario. Revisá la configuración de notificaciones de este sitio.';
+      }
+    } else {
+      this._avisoAvisos = 'Los avisos están bloqueados en el navegador. Revisá la configuración de notificaciones de este sitio.';
+    }
+    this.render();
+  }
+
+  _notificarPrueba() {
+    const n = new Notification('El Búnker Tools', { body: 'Avisos activados. Hoy verás lo que toca publicar.', icon: undefined });
+    n.onclick = () => { window.focus(); n.close(); };
+  }
+
+  // "Hoy tenés que publicar": un aviso por día (si hay eventos) + evento para el PWA.
+  _avisarHoy() {
+    try {
+      const key = claveHoy();
+      const flag = `ig-calendar:notified:${key}`;
+      if (localStorage.getItem(flag)) return;
+      const eventos = this.posts.filter((p) => p.scheduled_at.startsWith(key));
+      if (!eventos.length) return;
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const lineas = eventos.slice(0, 2).map((p) => {
+        const t = plantillaDe(p);
+        return t.precio ? `${p.titulo} · ${t.headline} — ${t.precio.cuotas} cuotas de ${t.precio.cuota}` : p.titulo;
+      });
+      const body = lineas.join('\n');
+      localStorage.setItem(flag, '1');
+      const n = new Notification('Hoy tenés que publicar', { body });
+      n.onclick = () => { window.focus(); n.close(); };
+      // El service worker del PWA puede mostrarla también (misma bandera: una vez por día)
+      window.dispatchEvent(new CustomEvent('bunker:notify-today', { detail: { title: 'Hoy tenés que publicar', body, url: '/calendario' } }));
+    } catch {
+      // Sin localStorage o sin soporte de notificaciones: no avisamos
+    }
   }
 
   card(p) {
@@ -304,8 +379,10 @@ class IgCalendar extends HTMLElement {
         h('h2', { textContent: nombre }),
         h('button', { textContent: '›', ariaLabel: 'Mes siguiente', onclick: () => mover(1) }),
         toggle,
-        h('button', { textContent: 'Exportar JSON', onclick: () => this.exportar() })),
+        h('button', { textContent: 'Exportar JSON', onclick: () => this.exportar() }),
+        h('button', { textContent: 'Activar avisos', onclick: () => this.activarAvisos() })),
       aviso,
+      this._avisoAvisos ? h('p', { className: 'precio', style: 'font-size:13px;margin:0 0 6px', textContent: this._avisoAvisos }) : '',
       h('p', { className: 'precio', textContent: resumen }),
       ...contenido);
     if (overlayPrevio) this.shadowRoot.appendChild(overlayPrevio);

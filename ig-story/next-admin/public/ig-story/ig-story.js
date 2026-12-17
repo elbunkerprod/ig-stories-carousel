@@ -20,7 +20,7 @@ async function _cargarServiciosBD() {
           id: s.id, nombre: s.nombre, icon: '🎛️',
           descripcion: (s.inclusions || []).slice(0, 4).join(' · '),
           precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
-          caracteristicas: (s.inclusions || []).slice(0, 5),
+          caracteristicas: (Array.isArray(s.caracteristicas) && s.caracteristicas.length ? s.caracteristicas : (s.inclusions || [])).slice(0, 5),
           template: { headline: s.nombre, subline: (s.inclusions || [])[0] || '', cta: 'Quiero más info', promoText: `${cuotas} cuotas sin interés`, template: 'servicio-precio', theme: 'dark' },
         };
       });
@@ -52,11 +52,15 @@ function _precioServicio(servicioId, off = 0) {
 function _plantillaOferta(servicioId, variante='cuota', off=0) {
   const p = _precioServicio(servicioId, off);
   if (!p) return null;
+  const s = SERVICIOS_ACTIVOS.find((x) => x.id === servicioId);
   const legal = `Contado ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
-  const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', ratio: '4:5' };
-  if (variante === 'cuota') { out.headline = `${p.cuotas} cuotas de ${p.cuota}`; out.subline = `${p.nombre}. ${legal}`; }
-  else if (variante === 'contado') { out.headline = `${p.nombre} ${p.contado}`; out.subline = (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`; }
-  else { out.headline = 'Bono incluido'; out.subline = `Con tu ${p.nombre}. ${legal}`; }
+  // Jerarquía: el servicio es el titular; el precio va abajo en menor tamaño; el detalle legal en chico.
+  // features: inclusiones reales del servicio (config local o BD), máximo 4.
+  const features = (Array.isArray(s?.caracteristicas) ? s.caracteristicas : (s?.inclusions || [])).slice(0, 4);
+  const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', ratio: '4:5', headline: p.nombre, precioLine: '', features };
+  if (variante === 'cuota') { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = legal; }
+  else if (variante === 'contado') { out.precioLine = p.contado; out.subline = (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`; }
+  else { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = `Bono incluido. ${legal}`; }
   return { out, p };
 }
 
@@ -256,6 +260,7 @@ export class IgStoryComposer extends HTMLElement {
       focusY: 50,
       grain: true,
       guides: false,
+      features: [],
     };
     this._assets = { image: null };
     this._grain = null;
@@ -342,7 +347,8 @@ export class IgStoryComposer extends HTMLElement {
   <div class="panel">
     <div class="head"><h2>STORY COMPOSER</h2><span class="badge">IG · 9:16 · B&W</span></div>
 
-    <details class="card" open><summary>Ofertas (servicios)</summary><div class="card-body">
+    <details class="card" open><summary>Ofertas · servicios y precios</summary><div class="card-body">
+        <p class="hint" style="margin:2px 0 0">Elegí el servicio y la oferta; el precio se genera solo.</p>
         <label class="f">Servicio<select data-role="service-select"><option value="">Elegí un servicio</option></select></label>
         <div class="row" data-role="variant-row">
           <button class="btn" type="button" data-variant="cuota">3 cuotas</button>
@@ -350,8 +356,15 @@ export class IgStoryComposer extends HTMLElement {
           <button class="btn" type="button" data-variant="bono">Bono</button>
         </div>
         <label class="f">Descuento %<input type="number" min="0" max="90" value="0" data-role="off-input"></label>
-        <p class="hint" data-role="price-preview" style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.45">Elegí un servicio para cargar oferta (cuota grande, total chico, contado con ahorro).</p>
+        <p class="hint" data-role="price-preview" style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.45">Elegí un servicio: el servicio es el protagonista; el precio va abajo en menor tamaño y el detalle en chico.</p>
       </details>
+
+      <details class="card"><summary>Estilo · cómo se ve la imagen</summary><div class="card-body">
+        <p class="hint" style="margin:2px 0 0">Layout y tema del lienzo; independiente del servicio.</p>
+        <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option><option value="servicio-precio">Servicio + precio</option></select></label>
+        <label class="f">Tema<select data-key="theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></label>
+        <div class="row"><label class="f"><input type="checkbox" data-key="flow"> Degradado</label><label class="f"><input type="checkbox" data-key="grain"> Grano sutil</label><label class="f"><input type="checkbox" data-key="guides"> Ver zona segura</label></div>
+      </div></details>
 
       <details class="card" open><summary>Contenido</summary><div class="card-body">
       <label class="f">Título<textarea data-key="headline" rows="3" placeholder="Tu título"></textarea></label>
@@ -390,12 +403,6 @@ export class IgStoryComposer extends HTMLElement {
       <p class="hint">El logo se escribe con Vertigo FLF Bold, en blanco y negro.</p>
       <label class="f">Texto del logo<input type="text" data-key="brand" placeholder="EL BÚNKER"></label>
       <label class="f">Tamaño del logo <span id="logoScaleVal"></span><input type="range" data-key="logoScale" min="50" max="160"></label>
-    </div></details>
-
-    <details class="card"><summary>Estilo</summary><div class="card-body">
-      <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option><option value="servicio-precio">Servicio + precio</option></select></label>
-      <label class="f">Tema<select data-key="theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></label>
-      <div class="row"><label class="f"><input type="checkbox" data-key="flow"> Degradado</label><label class="f"><input type="checkbox" data-key="grain"> Grano sutil</label><label class="f"><input type="checkbox" data-key="guides"> Ver zona segura</label></div>
     </div></details>
 
     <div class="row wraprow actions">
@@ -551,7 +558,7 @@ export class IgStoryComposer extends HTMLElement {
       catch { this._status('No se pudo copiar (permisos del navegador)', 'err'); }
     }
     if (action === 'reset') {
-      this.setConfig({ ...DEFAULT_COPY, image: '', logoScale: 100, overlay: 62, focusX: 50, focusY: 50, imageZoom: 100, imageBW: false, grain: true, guides: false });
+      this.setConfig({ ...DEFAULT_COPY, image: '', logoScale: 100, overlay: 62, focusX: 50, focusY: 50, imageZoom: 100, imageBW: false, grain: true, guides: false, features: [] });
       this._status('Valores restaurados', 'ok');
     }
     if (action === 'paste-image-url') {
@@ -882,33 +889,77 @@ export class IgStoryComposer extends HTMLElement {
 
     if (s.template === 'servicio-precio') {
       this._drawBrand(ctx, S(90), safeTop, S(330), S(120), 'left');
-      const w = this._measure(ctx, s.web || '', S(18), 400);
       if (s.web) {
+        ctx.font = `700 ${S(18)}px ${FONT}`;
+        const w = ctx.measureText(s.web).width;
         ctx.fillStyle = accent; ctx.fillRect(W - S(90) - w - S(28), safeTop + S(32), w + S(28), S(44));
-        ctx.fillStyle = inverse; drawText(ctx, s.web || '', W - S(90) - w - S(14), safeTop + S(62), S(18), 'left', 700);
+        ctx.fillStyle = inverse; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(s.web, W - S(90) - w - S(14), safeTop + S(62));
       }
-      const badge = s.promoText || '3 cuotas sin interés';
-      ctx.font = `800 ${S(26)}px ${SANS}`;
-      const bwBadge = ctx.measureText(badge).width + S(44);
-      ctx.fillStyle = accent; roundRect(ctx, S(90), S(980), bwBadge, S(58), S(14)); ctx.fill();
-      ctx.fillStyle = inverse; ctx.textAlign='left'; ctx.textBaseline='alphabetic'; ctx.fillText(badge, S(112), S(1020));
-
-      const t = this._fit(s.headline, 900, 2, 84, 44);
-      ctx.fillStyle = '#fafafa'; drawLines(ctx, t.lines, S(90), S(1125), t.size * 1.1, 'left');
-
-      const st = this._fit(s.subline, 860, 4, 30, 20);
-      ctx.fillStyle = muted; drawLines(ctx, st.lines, S(90), S(1125) + t.lines.length * t.size * 1.1 + S(28), st.size * 1.35, 'left');
-
-      const cta = (s.cta || '').trim();
+      // Stack anclado abajo: se construye hacia arriba desde el CTA, así nada se
+      // solapa con el botón, el footer ni la zona segura en ninguna ratio.
+      const ctaTop = safeBottom - S(220); // top del botón CTA (alto S(96))
+      const minTop = safeTop + S(40);     // límite superior para el badge
+      const badge = String(s.promoText || '');
+      // 1) Subline (hasta 3 líneas): su última baseline abrazá al CTA
+      const st = fitText(ctx, s.subline, S(860), 3, S(28), S(20), 400);
+      const subLH = st.size * 1.35;
+      const subStart = ctaTop - S(36) - (st.lines.length - 1) * subLH;
+      // 2) Headline (se mide primero: define el tamaño del precio)
+      const t = fitText(ctx, String(s.headline || ''), S(890), 2, S(84), S(48), 800);
+      const headLH = t.size * 1.1;
+      // 3) Features: bullets chicos arriba del precio; solo si hay lugar vertical
+      const features = (Array.isArray(s.features) ? s.features : []).map((f) => String(f || '').trim()).filter(Boolean).slice(0, 4);
+      let feat = null;
+      if (features.length) {
+        const fitted = features.map((f) => fitText(ctx, `· ${f}`, S(860), 1, S(22), S(18), 400));
+        const fSize = Math.min(...fitted.map((f) => f.size));
+        const fLines = fitted.flatMap((f) => f.lines);
+        const fLH = fSize * 1.4;
+        const anchor = s.precioLine ? subStart - S(26) : subStart;
+        const fFirst = anchor - S(26) - (fLines.length - 1) * fLH;
+        const headFirstSim = fFirst - S(34) - (t.lines.length - 1) * headLH;
+        if (headFirstSim - t.size >= minTop + (badge ? S(64) : 0)) feat = { lines: fLines, size: fSize, lh: fLH, first: fFirst };
+      }
+      // 4) Precio: una línea sobre la subline
+      const ps = Math.min(S(56), t.size * 0.62);
+      const precioBaseline = s.precioLine ? subStart - S(26) : null;
+      // 5) Headline: su última baseline queda bajo el precio (o bajo las features)
+      const headAnchor = feat ? feat.first : (precioBaseline !== null ? precioBaseline : subStart);
+      const headFirst = headAnchor - S(34) - (t.lines.length - 1) * headLH;
+      // Dibujo (de abajo hacia arriba): subline → features → precio → headline → badge
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = muted;
+      drawLines(ctx, st.lines, S(90), subStart, subLH, 'left');
+      if (feat) { ctx.fillStyle = muted; drawLines(ctx, feat.lines, S(90), feat.first, feat.lh, 'left'); }
+      if (s.precioLine) {
+        const pt = fitText(ctx, String(s.precioLine), S(890), 1, ps, S(28), 800);
+        ctx.fillStyle = accent;
+        drawLines(ctx, pt.lines, S(90), precioBaseline, pt.size * 1.15, 'left');
+      }
+      ctx.fillStyle = txt;
+      drawLines(ctx, t.lines, S(90), headFirst, headLH, 'left');
+      // Badge "N cuotas sin interés" / "% OFF": pill chica, nunca protagonista
+      if (badge) {
+        ctx.font = `800 ${S(24)}px ${FONT}`;
+        const bwBadge = ctx.measureText(badge).width + S(44);
+        const bTop = Math.max(minTop, headFirst - t.size - S(64));
+        ctx.fillStyle = accent; roundRect(ctx, S(90), bTop, bwBadge, S(52), S(14)); ctx.fill();
+        ctx.fillStyle = inverse; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(badge, S(112), bTop + S(36));
+      }
+      // CTA + footer (posiciones de siempre, ancladas a ctaTop)
+      const cta = String(s.cta || '').trim();
       if (cta) {
-        ctx.font = `700 ${S(34)}px ${SANS}`;
+        ctx.font = `700 ${S(34)}px ${FONT}`;
         const bw = Math.min(W - S(180), ctx.measureText(cta).width + S(90));
-        const by = safeBottom - S(220); const bh = S(96);
-        ctx.fillStyle = accent; roundRect(ctx, S(90), by, bw, bh, S(18)); ctx.fill();
-        ctx.fillStyle = inverse; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillText(cta, S(90) + bw / 2, by + S(62));
-        ctx.textAlign='left';
+        const bh = S(96);
+        ctx.fillStyle = accent; roundRect(ctx, S(90), ctaTop, bw, bh, S(18)); ctx.fill();
+        ctx.fillStyle = inverse; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(cta, S(90) + bw / 2, ctaTop + bh / 2);
+        ctx.textAlign = 'left';
       }
-      drawHandle(ctx, s.footer || '', S(90), safeBottom - S(60), S(24), 'left', muted, 500, s.web ? `${s.web}  •  ` : '');
+      drawHandle(ctx, s.footer || '', S(90), safeBottom - S(60), S(24), 'left', muted, 500, s.web ? `${s.web}  ·  ` : '');
     } else if (s.template === 'minimal') {
       this._drawBrand(ctx, W - S(90), safeTop, S(320), S(110), 'right');
       const contact = [s.web, s.footer].filter(Boolean).join('  ·  ');
