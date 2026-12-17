@@ -3,7 +3,7 @@ import { SERVICIOS as SERVICIOS_LOCAL, formatearPrecio } from '../ig-story/servi
 
 const KEY = 'ig-calendar:v1';
 const PENDING = 'ig-calendar:pending';
-const PACK = 'mezcla-mastering';
+const PACK = 'pack-completo';
 
 // Ajuste de marketing: % de descuento sobre el precio real pagando contado.
 // El precio base sale de la BD (bunker.service_catalog.base_price_ars).
@@ -37,6 +37,10 @@ export async function cargarServiciosDelBunker() {
           descripcion: (s.inclusions || []).slice(0, 4).join(' · '),
           precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
           caracteristicas: (Array.isArray(s.caracteristicas) && s.caracteristicas.length ? s.caracteristicas : (s.inclusions || [])).slice(0, 5),
+          // El desglose del pack (y extras de marketing) vive en la config local
+          ...(SERVICIOS_LOCAL.find((x) => x.id === s.id)?.desglose
+            ? { desglose: SERVICIOS_LOCAL.find((x) => x.id === s.id).desglose, ahorroVsIndividual: SERVICIOS_LOCAL.find((x) => x.id === s.id).ahorroVsIndividual, ahorroVsIndividualPct: SERVICIOS_LOCAL.find((x) => x.id === s.id).ahorroVsIndividualPct }
+            : {}),
           template: {
             headline: s.nombre,
             subline: (s.inclusions || [])[0] || '',
@@ -59,13 +63,13 @@ export async function cargarServiciosDelBunker() {
 const FECHAS = [
   ['01-23', 'Día Nacional del Músico', 'Feliz día a quienes hacen música.'],
   ['02-12', 'San Valentín', 'Regalá una canción.'],
-  ['03-08', 'Vuelta a la facu', 'Estudiantes: una revisión extra en tu mezcla.', 'mezcla'],
+  ['03-08', 'Vuelta a la facu', 'Estudiantes: una revisión extra en tu mezcla.', 'mezcla-y-master-grabacion'],
   ['05-10', 'Hot Sale', 'Hot Sale en el estudio.', PACK, 7],
   ['06-18', 'Día del Padre', 'Regalá una gift card de grabación.'],
-  ['06-30', 'Promo aguinaldo', 'Hasta el 7 de julio.', 'produccion'],
+  ['06-30', 'Promo aguinaldo', 'Hasta el 7 de julio.', 'pack-completo'],
   ['07-20', 'Día del Amigo', 'Vengan de a dos.', PACK, 5],
   ['09-21', 'Día del Estudiante', 'Feliz primavera.'],
-  ['10-15', 'Día de la Madre', 'Regalá una canción dedicada.', 'produccion', 14],
+  ['10-15', 'Día de la Madre', 'Regalá una canción dedicada.', 'pack-completo', 14],
   ['11-01', 'Cyber Week', 'Cyber Week en el estudio.', PACK, 7],
   ['11-26', 'Black Friday', 'Solo hoy.', 'mezcla', 3],
   ['12-18', 'Gift cards de fin de año', 'Hasta el 24.', PACK],
@@ -112,8 +116,9 @@ export function precioDe(post) {
   const { contado, cuotas, totalCuotas, moneda } = s.precios;
   const c = Math.round(contado * k), q = Math.round((totalCuotas * k) / cuotas);
   const f = (v) => formatearPrecio(v, moneda);
+  // CFTEA contra el precio de lista (cuotas sin interés); el descuento de contado no es financing.
   return { servicio: s.nombre, off: post.off || 0, cuotas, antes: f(contado), contado: f(c),
-    cuota: f(q), total: f(q * cuotas), cft: cftea(c, q, cuotas) };
+    cuota: f(q), total: f(q * cuotas), cft: cftea(Math.round(totalCuotas * k), q, cuotas) };
 }
 
 export const VARIANTES = {
@@ -128,11 +133,18 @@ export function plantillaDe(post) {
   const v = post.variante || 'cuota';
   const svc = SERVICIOS.find((x) => x.id === post.servicio);
   const base = svc?.template;
+  // Pack: el desglose itemizado es el argumento de venta; va como features + línea de ahorro.
+  const totalIndividual = Array.isArray(svc?.desglose) ? svc.desglose.reduce((t, d) => t + (d.precio || 0), 0) : 0;
+  const ahorroPack = svc?.ahorroVsIndividual || (totalIndividual - (svc?.precios?.totalCuotas || 0));
+  const packLine = totalIndividual
+    ? `Por separado ${formatearPrecio(totalIndividual)} · Ahorrás ${formatearPrecio(ahorroPack)}${svc?.ahorroVsIndividualPct ? ` (${svc.ahorroVsIndividualPct}%)` : ''}.`
+    : '';
   // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
-  // features: inclusiones reales del servicio (config local o BD), máximo 4.
   const out = { headline: post.titulo, subline: post.caption, cta: base?.cta || 'Escribinos',
     promo: false, promoText: '', template: 'editorial', ratio: '4:5', precio: p, precioLine: '',
-    features: (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4) };
+    features: Array.isArray(svc?.desglose)
+      ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
+      : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4) };
   if (!p) return out;
   const legal = `Contado ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
   out.template = 'servicio-precio';
@@ -140,13 +152,13 @@ export function plantillaDe(post) {
   out.cta = base?.cta || out.cta;
   if (v === 'cuota') {
     out.precioLine = `${p.cuota} × ${p.cuotas}`;
-    out.subline = [post.caption, legal].filter(Boolean).join(' · ');
+    out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
   } else if (v === 'contado') {
     out.precioLine = p.contado;
-    out.subline = [post.caption, p.off ? `Antes ${p.antes}.` : '', legal].filter(Boolean).join(' · ');
+    out.subline = [post.caption, p.off ? `Antes ${p.antes}.` : '', packLine, legal].filter(Boolean).join(' · ');
   } else {
     out.precioLine = `${p.cuota} × ${p.cuotas}`;
-    out.subline = [post.caption, post.bono || 'Bono incluido', legal].filter(Boolean).join(' · ');
+    out.subline = [post.caption, post.bono || 'Bono incluido', packLine, legal].filter(Boolean).join(' · ');
   }
   out.promo = Boolean(p.off);
   out.promoText = p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`;

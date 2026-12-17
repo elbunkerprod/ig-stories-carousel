@@ -1,32 +1,26 @@
-// Servicios de El Búnker - Configuración para templates de historias
-// Optimizados con pricing psychology para clientes sensibles al precio
+// Servicios de El Búnker — catálogo REAL (sincronizado con bunker.service_catalog, dic 2026).
+// Fuente de verdad en runtime: /api/services (Neon). Este archivo es el fallback offline.
+// Convención de precios: totalCuotas = precio real; cuota = round(total/cuotas);
+// contado = 10% off (convención de marketing de las tools; el sitio solo ofrece seña 50% — confirmar).
 
 export const SERVICIOS = [
   {
-    id: 'mezcla',
-    nombre: 'Mezcla Profesional',
-    slug: 'mezcla',
+    id: 'mezcla-y-master-grabacion',
+    nombre: 'Mezcla y Master + Grabación',
+    slug: 'mezcla-y-master-grabacion',
     icon: '🎛️',
-    descripcion: 'Balance, ecualización, compresión y automatización para que tu canción suene competitiva.',
-    // Pricing psychology: Partitioned pricing + charm pricing + anchoring
-    precios: {
-      contado: 38000,        // Precio contado con descuento (anchor alto -> descuento)
-      cuotas: 3,             // 3 cuotas sin interés
-      cuota: 15000,          // Charm pricing: $14.999 se ve mejor que $15.000
-      totalCuotas: 45000,    // Precio total en cuotas (anchor)
-      ahorro: 7000,          // Loss aversion: "Ahorrás $7.000 pagando contado"
-      moneda: 'ARS',
-    },
+    descripcion: '4 horas de grabación en estudio, mezcla multi-track, mastering final y entrega en WAV/MP3.',
+    precios: { contado: 135000, cuotas: 3, cuota: 50000, totalCuotas: 150000, ahorro: 15000, moneda: 'ARS' },
     caracteristicas: [
-      'Hasta 48 pistas',
-      'Entrega en 48hs',
-      '2 revisiones incluidas',
-      'Stems + Master incluido',
+      '4 horas de grabación en estudio.',
+      'Mezcla multi-track profesional.',
+      'Mastering final optimizado.',
+      'Entrega en WAV/MP3.',
+      '1 revisión gratuita.',
     ],
-    // Template config para el composer
     template: {
-      headline: 'Mezcla Profesional',
-      subline: 'Tu canción lista para competir en Spotify',
+      headline: 'Mezcla y Master + Grabación',
+      subline: 'Tu canción lista para competir en plataformas',
       cta: 'Quiero mi mezcla',
       promoText: '3 cuotas sin interés',
       template: 'servicio-precio',
@@ -34,154 +28,159 @@ export const SERVICIOS = [
     },
   },
   {
-    id: 'mastering',
-    nombre: 'Mastering Estéreo',
-    slug: 'mastering',
-    icon: '🎚️',
-    descripcion: 'Optimización final de loudness, dinamica y respuesta espectral para distribución.',
-    precios: {
-      contado: 18000,
-      cuotas: 3,
-      cuota: 6666,           // $6.666 x 3 = $19.998 (charm pricing)
-      totalCuotas: 20000,
-      ahorro: 2000,
-      moneda: 'ARS',
-    },
-    caracteristicas: [
-      'Loudness streaming (-14 LUFS)',
-      'Entrega en 24hs',
-      '1 revisión incluida',
-      'WAV 24bit + MP3 320',
-    ],
-    template: {
-      headline: 'Mastering Estéreo',
-      subline: 'Sonido profesional para todas las plataformas',
-      cta: 'Masterizar ya',
-      promoText: '3 cuotas sin interés',
-      template: 'servicio-precio',
-      theme: 'dark',
-    },
-  },
-  {
-    id: 'produccion',
-    nombre: 'Producción Completa',
-    slug: 'produccion',
+    id: 'beat-personalizado',
+    nombre: 'Beat Personalizado',
+    slug: 'beat-personalizado',
     icon: '🎹',
-    descripcion: 'De la idea al master: composición, arreglos, grabación, mezcla y mastering.',
-    precios: {
-      contado: 120000,
-      cuotas: 6,             // 6 cuotas para ticket alto
-      cuota: 22000,          // $21.999 x 6 = $131.994
-      totalCuotas: 132000,
-      ahorro: 12000,
-      moneda: 'ARS',
-    },
+    descripcion: 'Beat original 100% royalty-free, estilo a elección, hasta 2 revisiones.',
+    precios: { contado: 45000, cuotas: 3, cuota: 16667, totalCuotas: 50000, ahorro: 5000, moneda: 'ARS' },
     caracteristicas: [
-      'Pre-producción + arreglos',
-      'Grabación voces/guitarras',
-      'Mezcla + Mastering',
-      'Entrega en 7-10 días',
-      'Revisiones ilimitadas',
+      'Beat original 100% royalty-free.',
+      'Estilo a elección (trap, reggaetón, drill, etc.).',
+      'Hasta 2 revisiones.',
+      'Track separado (stems) opcional.',
+      'Entrega en 5–7 días hábiles.',
     ],
     template: {
-      headline: 'Producción Completa',
-      subline: 'De idea a release listo para subir',
-      cta: 'Producir mi tema',
-      promoText: '6 cuotas sin interés',
+      headline: 'Beat Personalizado',
+      subline: 'Original, royalty-free, a tu estilo',
+      cta: 'Pedir mi beat',
+      promoText: '3 cuotas sin interés',
       template: 'servicio-precio',
       theme: 'dark',
     },
   },
   {
-    id: 'mezcla-mastering',
-    nombre: 'Pack Mezcla + Mastering',
-    slug: 'pack-mix-master',
+    id: 'video-one-shot-4k',
+    nombre: 'Video One Shot 4K',
+    slug: 'video-one-shot-4k',
+    icon: '🎥',
+    descripcion: 'Rodaje un día en 4K, corrección de color profesional y títulos opcionales.',
+    precios: { contado: 67500, cuotas: 3, cuota: 25000, totalCuotas: 75000, ahorro: 7500, moneda: 'ARS' },
+    caracteristicas: [
+      'Grabación en 4K (one shot).',
+      'Corrección de color profesional.',
+      'Títulos y créditos 2D (opcional).',
+      'Entrega en MP4 optimizado.',
+      'Ideal para redes sociales.',
+    ],
+    template: {
+      headline: 'Video One Shot 4K',
+      subline: 'Un día de rodaje, video profesional',
+      cta: 'Reservar rodaje',
+      promoText: '3 cuotas sin interés',
+      template: 'servicio-precio',
+      theme: 'dark',
+    },
+  },
+  {
+    id: 'horas-de-grabacion',
+    nombre: 'Horas de grabación en estudio',
+    slug: 'horas-de-grabacion',
+    icon: '🎙️',
+    descripcion: 'Grabación en estudio con monitoreo en vivo y premezcla. Mínimo 2 horas.',
+    precios: { contado: 20250, cuotas: 3, cuota: 7500, totalCuotas: 22500, ahorro: 2250, moneda: 'ARS' },
+    caracteristicas: [
+      'Monitoreo en vivo con efectos.',
+      'Premezcla para escucha.',
+      'Mínimo de 2 horas.',
+      'Promo 3×2: 3 horas a $45.000.',
+    ],
+    template: {
+      headline: 'Horas de grabación',
+      subline: 'Estudio profesional · promo 3×2',
+      cta: 'Reservar horas',
+      promoText: 'Promo 3×2',
+      template: 'servicio-precio',
+      theme: 'dark',
+    },
+  },
+  {
+    id: 'creacion-de-portada',
+    nombre: 'Creación de Portada',
+    slug: 'creacion-de-portada',
+    icon: '🎨',
+    descripcion: 'Diseño original y personalizado de portada, alta resolución, hasta 2 revisiones.',
+    precios: { contado: 31500, cuotas: 3, cuota: 11667, totalCuotas: 35000, ahorro: 3500, moneda: 'ARS' },
+    caracteristicas: [
+      'Diseño original y personalizado.',
+      'Hasta 2 revisiones.',
+      'Entrega en alta resolución.',
+      'Formatos para redes y plataformas.',
+    ],
+    template: {
+      headline: 'Creación de Portada',
+      subline: 'Tu lanzamiento, bien presentado',
+      cta: 'Pedir mi portada',
+      promoText: '3 cuotas sin interés',
+      template: 'servicio-precio',
+      theme: 'dark',
+    },
+  },
+  {
+    id: 'clases-de-produccion-musical',
+    nombre: 'Clases de Producción Musical',
+    slug: 'clases-de-produccion-musical',
+    icon: '🎓',
+    descripcion: '8 horas al mes, 4 encuentros de 2 horas, material de estudio incluido.',
+    precios: { contado: 162000, cuotas: 3, cuota: 60000, totalCuotas: 180000, ahorro: 18000, moneda: 'ARS' },
+    caracteristicas: [
+      '8 horas al mes.',
+      '4 encuentros mensuales de 2 horas.',
+      'Material de estudio incluido.',
+      'Seguimiento personalizado.',
+    ],
+    template: {
+      headline: 'Clases de Producción',
+      subline: 'Aprendé producción con un pro',
+      cta: 'Quiero mis clases',
+      promoText: '3 cuotas sin interés',
+      template: 'servicio-precio',
+      theme: 'dark',
+    },
+  },
+  {
+    id: 'pack-completo',
+    nombre: 'Pack Completo',
+    slug: 'pack-completo',
     icon: '📦',
-    descripcion: 'El combo más elegido: mezcla profesional + mastering optimizado para streaming.',
-    precios: {
-      contado: 48000,
-      cuotas: 3,
-      cuota: 18000,          // $17.999 x 3 = $53.997
-      totalCuotas: 54000,
-      ahorro: 6000,
-      moneda: 'ARS',
-    },
+    descripcion: 'Todo lo que necesitás para tu canción: mezcla, master, beat personalizado, video one shot 4K y 8 horas de grabación por producción.',
+    precios: { contado: 225000, cuotas: 3, cuota: 83333, totalCuotas: 250000, ahorro: 25000, moneda: 'ARS' },
     caracteristicas: [
-      'Mezcla (hasta 48 pistas)',
-      'Mastering estéreo incluido',
-      'Entrega en 48hs',
-      '2 revisiones incluidas',
-      'Stems + WAV 24bit',
+      'Mezcla y mastering profesional.',
+      '8 horas de grabación por cada producción completa.',
+      'Beat personalizado original.',
+      'Video one shot 4K (un solo día de rodaje).',
+      'Entrega completa en 7 días.',
     ],
     template: {
-      headline: 'Pack Mezcla + Mastering',
-      subline: 'El combo completo para tu release',
-      cta: 'Contratar pack',
+      headline: 'Pack Completo',
+      subline: 'Por separado $365.000 — en el pack $250.000',
+      cta: 'Lo quiero — Escribinos',
       promoText: '3 cuotas sin interés',
       template: 'servicio-precio',
       theme: 'dark',
     },
-  },
-  {
-    id: 'stems-mastering',
-    nombre: 'Mastering por Stems',
-    slug: 'stems-mastering',
-    icon: '📊',
-    descripcion: 'Mastering avanzado procesando grupos (batería, bajo, voces, synths) por separado.',
-    precios: {
-      contado: 32000,
-      cuotas: 3,
-      cuota: 12000,          // $11.999 x 3 = $35.997
-      totalCuotas: 36000,
-      ahorro: 4000,
-      moneda: 'ARS',
-    },
-    caracteristicas: [
-      'Hasta 8 stems',
-      'Control total de balance',
-      'Entrega en 48hs',
-      '1 revisión incluida',
-      'Versión instrumental gratis',
+    // Desglose real para el flyer (ver docs/pack-flyer-spec.md)
+    desglose: [
+      { servicio: 'Mezcla y Master + Grabación (incluye 4h de estudio)', precio: 150000 },
+      { servicio: '4 horas extra de grabación (8h del pack − 4h) × $22.500', precio: 90000 },
+      { servicio: 'Beat personalizado', precio: 50000 },
+      { servicio: 'Video One Shot 4K', precio: 75000 },
     ],
-    template: {
-      headline: 'Mastering por Stems',
-      subline: 'Control quirúrgico de cada grupo',
-      cta: 'Masterizar stems',
-      promoText: '3 cuotas sin interés',
-      template: 'servicio-precio',
-      theme: 'dark',
-    },
-  },
-  {
-    id: 'edicion-vocal',
-    nombre: 'Edición & Tuning Vocal',
-    slug: 'edicion-vocal',
-    icon: '🎤',
-    descripcion: 'Alineación temporal, corrección de afinación natural, limpieza de ruidos y comping.',
-    precios: {
-      contado: 15000,
-      cuotas: 3,
-      cuota: 5500,           // $5.499 x 3 = $16.497
-      totalCuotas: 16500,
-      ahorro: 1500,
-      moneda: 'ARS',
-    },
-    caracteristicas: [
-      'Hasta 6 pistas vocales',
-      'Melodyne + comping manual',
-      'Entrega en 24hs',
-      'Stems vocales listos para mezclar',
-    ],
-    template: {
-      headline: 'Edición & Tuning Vocal',
-      subline: 'Voces impecables, sonido natural',
-      cta: 'Editar mis voces',
-      promoText: '3 cuotas sin interés',
-      template: 'servicio-precio',
-      theme: 'dark',
-    },
+    ahorroVsIndividual: 115000,
+    ahorroVsIndividualPct: 31.5,
   },
 ];
+
+// Flyer del Pack Completo: desglose itemizado + ahorro (distinto de precios.ahorro,
+// que es el descuento por contado). Números calculados en docs/pack-flyer-spec.md.
+export const PACK_FLYER = {
+  ...SERVICIOS.find((s) => s.id === 'pack-completo'),
+  headline: 'Pack Completo',
+  totalIndividual: 365000,
+  cta: 'Lo quiero — Escribinos',
+};
 
 // Helper para formatear precios con separador de miles
 export function formatearPrecio(valor, moneda = 'ARS') {
@@ -202,15 +201,10 @@ export function generarTextoPrecios(servicio) {
   const ahorroFmt = formatearPrecio(precios.ahorro);
 
   return {
-    // Principal: cuota grande (partitioned pricing reduce pain of paying)
-    cuotaGrande: `${cuotaFmt} x ${precios.cuotas}`,
-    // Secundario: total en cuotas (anchor)
+    cuotaGrande: `${cuotaFmt} × ${precios.cuotas}`,
     totalCuotas: `Total en cuotas: ${totalCuotasFmt}`,
-    // Contado con descuento (anchoring + loss aversion)
     contado: `Contado: ${contadoFmt}`,
-    // Ahorro (loss aversion framing)
     ahorro: `Ahorrás ${ahorroFmt} pagando contado`,
-    // Sin interés badge
     sinInteres: `${precios.cuotas} cuotas sin interés`,
   };
 }

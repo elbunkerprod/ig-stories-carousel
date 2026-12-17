@@ -16,11 +16,14 @@ async function _cargarServiciosBD() {
         const totalCuotas = precio; // 3 cuotas sin interes: el total es el precio real de la BD
         const cuota = Math.round(totalCuotas / cuotas);
         const contado = Math.round(precio * (1 - DESCUENTO_CONTADO));
+        // El desglose del pack (y cualquier extra de marketing) vive en la config local
+        const cfgSrv = SERVICIOS.find((x) => x.id === s.id);
         return {
           id: s.id, nombre: s.nombre, icon: '🎛️',
           descripcion: (s.inclusions || []).slice(0, 4).join(' · '),
           precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
           caracteristicas: (Array.isArray(s.caracteristicas) && s.caracteristicas.length ? s.caracteristicas : (s.inclusions || [])).slice(0, 5),
+          ...(cfgSrv?.desglose ? { desglose: cfgSrv.desglose, ahorroVsIndividual: cfgSrv.ahorroVsIndividual, ahorroVsIndividualPct: cfgSrv.ahorroVsIndividualPct } : {}),
           template: { headline: s.nombre, subline: (s.inclusions || [])[0] || '', cta: 'Quiero más info', promoText: `${cuotas} cuotas sin interés`, template: 'servicio-precio', theme: 'dark' },
         };
       });
@@ -47,20 +50,29 @@ function _precioServicio(servicioId, off = 0) {
   const c = Math.round(contado * k);
   const q = Math.round((totalCuotas * k) / cuotas);
   const f = (v) => formatearPrecio(v, moneda);
-  return { nombre: s.nombre, cta: s.template?.cta || 'Escribinos', off, cuotas, antes: f(contado), contado: f(c), cuota: f(q), total: f(q * cuotas), cft: _cftea(c, q, cuotas), ahorro: f(Math.max(0, (q * cuotas) - c)) };
+  // CFTEA contra el precio de lista (las cuotas son "sin interés"); el descuento de contado es un descuento, no un financing.
+  return { nombre: s.nombre, cta: s.template?.cta || 'Escribinos', off, cuotas, antes: f(contado), contado: f(c), cuota: f(q), total: f(q * cuotas), cft: _cftea(Math.round(totalCuotas * k), q, cuotas), ahorro: f(Math.max(0, (q * cuotas) - c)) };
 }
 function _plantillaOferta(servicioId, variante='cuota', off=0) {
   const p = _precioServicio(servicioId, off);
   if (!p) return null;
   const s = SERVICIOS_ACTIVOS.find((x) => x.id === servicioId);
+  const moneda = s?.precios?.moneda || 'ARS';
   const legal = `Contado ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
   // Jerarquía: el servicio es el titular; el precio va abajo en menor tamaño; el detalle legal en chico.
-  // features: inclusiones reales del servicio (config local o BD), máximo 4.
-  const features = (Array.isArray(s?.caracteristicas) ? s.caracteristicas : (s?.inclusions || [])).slice(0, 4);
+  // Pack: el desglose itemizado reemplaza las features (es el argumento de venta del pack).
+  const totalIndividual = Array.isArray(s?.desglose) ? s.desglose.reduce((t, d) => t + (d.precio || 0), 0) : 0;
+  const ahorroPack = s?.ahorroVsIndividual || (totalIndividual - (s?.precios?.totalCuotas || 0));
+  const packLine = totalIndividual
+    ? `Por separado ${formatearPrecio(totalIndividual, moneda)} · Ahorrás ${formatearPrecio(ahorroPack, moneda)}${s?.ahorroVsIndividualPct ? ` (${s.ahorroVsIndividualPct}%)` : ''}. `
+    : '';
+  const features = Array.isArray(s?.desglose)
+    ? s.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio, moneda)}`)
+    : (Array.isArray(s?.caracteristicas) ? s.caracteristicas : (s?.inclusions || [])).slice(0, 4);
   const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', ratio: '4:5', headline: p.nombre, precioLine: '', features };
-  if (variante === 'cuota') { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = legal; }
-  else if (variante === 'contado') { out.precioLine = p.contado; out.subline = (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`; }
-  else { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = `Bono incluido. ${legal}`; }
+  if (variante === 'cuota') { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + legal; }
+  else if (variante === 'contado') { out.precioLine = p.contado; out.subline = packLine + (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`; }
+  else { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + `Bono incluido. ${legal}`; }
   return { out, p };
 }
 
@@ -828,7 +840,10 @@ export class IgStoryComposer extends HTMLElement {
       // 2) Headline (se mide primero: define el tamaño del precio)
       const t = fitText(ctx, String(s.headline || ''), S(890), 2, S(84), S(48), 800);
       const headLH = t.size * 1.1;
-      // 3) Features: bullets chicos arriba del precio; solo si hay lugar vertical
+      // 3) Precio: una línea sobre la subline (se mide primero: las features lo despejan)
+      const ps = Math.min(S(56), t.size * 0.62);
+      const precioBaseline = s.precioLine ? subStart - S(26) : null;
+      // 4) Features: bullets chicos arriba del precio; solo si hay lugar vertical
       const features = (Array.isArray(s.features) ? s.features : []).map((f) => String(f || '').trim()).filter(Boolean).slice(0, 4);
       let feat = null;
       if (features.length) {
@@ -836,14 +851,13 @@ export class IgStoryComposer extends HTMLElement {
         const fSize = Math.min(...fitted.map((f) => f.size));
         const fLines = fitted.flatMap((f) => f.lines);
         const fLH = fSize * 1.4;
-        const anchor = s.precioLine ? subStart - S(26) : subStart;
-        const fFirst = anchor - S(26) - (fLines.length - 1) * fLH;
+        // La última línea despeja la altura real del precio (o de la subline): sin tocar sus mayúsculas
+        const below = precioBaseline !== null ? ps : st.size;
+        const fLast = (precioBaseline !== null ? precioBaseline : subStart) - Math.max(S(30), below * 1.1);
+        const fFirst = fLast - (fLines.length - 1) * fLH;
         const headFirstSim = fFirst - S(34) - (t.lines.length - 1) * headLH;
         if (headFirstSim - t.size >= minTop + (badge ? S(64) : 0)) feat = { lines: fLines, size: fSize, lh: fLH, first: fFirst };
       }
-      // 4) Precio: una línea sobre la subline
-      const ps = Math.min(S(56), t.size * 0.62);
-      const precioBaseline = s.precioLine ? subStart - S(26) : null;
       // 5) Headline: su última baseline queda bajo el precio (o bajo las features)
       const headAnchor = feat ? feat.first : (precioBaseline !== null ? precioBaseline : subStart);
       const headFirst = headAnchor - S(34) - (t.lines.length - 1) * headLH;
