@@ -1,4 +1,36 @@
 import { DEFAULT_COPY } from './ig-story.defaults.js';
+import { SERVICIOS, formatearPrecio } from './services.config.js';
+
+function _cftea(contado, cuota, n) {
+  if (!contado || !cuota || !n || cuota * n <= contado) return 0;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 60; i++) {
+    const r = (lo + hi) / 2;
+    if (cuota * (1 - (1 + r) ** -n) / r > contado) lo = r; else hi = r;
+  }
+  return Math.round(((1 + lo) ** 12 - 1) * 100);
+}
+function _precioServicio(servicioId, off = 0) {
+  const s = SERVICIOS.find((x) => x.id === servicioId);
+  if (!s) return null;
+  const k = 1 - (Math.min(90, Math.max(0, off)) / 100);
+  const { contado, cuotas, totalCuotas, moneda } = s.precios;
+  const c = Math.round(contado * k);
+  const q = Math.round((totalCuotas * k) / cuotas);
+  const f = (v) => formatearPrecio(v, moneda);
+  return { nombre: s.nombre, cta: s.template?.cta || 'Escribinos', off, cuotas, antes: f(contado), contado: f(c), cuota: f(q), total: f(q * cuotas), cft: _cftea(c, q, cuotas), ahorro: f(Math.max(0, (q * cuotas) - c)) };
+}
+function _plantillaOferta(servicioId, variante='cuota', off=0) {
+  const p = _precioServicio(servicioId, off);
+  if (!p) return null;
+  const legal = `Contado ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
+  const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', ratio: '4:5' };
+  if (variante === 'cuota') { out.headline = `${p.cuotas} cuotas de ${p.cuota}`; out.subline = `${p.nombre}. ${legal}`; }
+  else if (variante === 'contado') { out.headline = `${p.nombre} ${p.contado}`; out.subline = (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`; }
+  else { out.headline = 'Bono incluido'; out.subline = `Con tu ${p.nombre}. ${legal}`; }
+  return { out, p };
+}
+
 
 const W = 1080;
 const FONT = '"Segoe UI", Inter, system-ui, -apple-system, sans-serif';
@@ -281,7 +313,18 @@ export class IgStoryComposer extends HTMLElement {
   <div class="panel">
     <div class="head"><h2>STORY COMPOSER</h2><span class="badge">IG · 9:16 · B&W</span></div>
 
-    <details class="card" open><summary>Contenido</summary><div class="card-body">
+    <details class="card" open><summary>Ofertas (servicios)</summary><div class="card-body">
+        <label class="f">Servicio<select data-role="service-select"><option value="">Elegí un servicio</option></select></label>
+        <div class="row" data-role="variant-row">
+          <button class="btn" type="button" data-variant="cuota">3 cuotas</button>
+          <button class="btn" type="button" data-variant="contado">Contado</button>
+          <button class="btn" type="button" data-variant="bono">Bono</button>
+        </div>
+        <label class="f">Descuento %<input type="number" min="0" max="90" value="0" data-role="off-input"></label>
+        <p class="hint" data-role="price-preview" style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.45">Elegí un servicio para cargar oferta (cuota grande, total chico, contado con ahorro).</p>
+      </details>
+
+      <details class="card" open><summary>Contenido</summary><div class="card-body">
       <label class="f">Título<textarea data-key="headline" rows="3" placeholder="Tu título"></textarea></label>
       <label class="f">Bajada<input type="text" data-key="subline" placeholder="Una línea de apoyo"></label>
       <label class="f">Botón / CTA<input type="text" data-key="cta" placeholder="Ver más"></label>
@@ -321,7 +364,7 @@ export class IgStoryComposer extends HTMLElement {
     </div></details>
 
     <details class="card"><summary>Estilo</summary><div class="card-body">
-      <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option></select></label>
+      <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option><option value="servicio-precio">Servicio + precio</option></select></label>
       <label class="f">Tema<select data-key="theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></label>
       <div class="row"><label class="f"><input type="checkbox" data-key="flow"> Degradado</label><label class="f"><input type="checkbox" data-key="grain"> Grano sutil</label><label class="f"><input type="checkbox" data-key="guides"> Ver zona segura</label></div>
     </div></details>
@@ -357,6 +400,7 @@ export class IgStoryComposer extends HTMLElement {
     };
 
     this.shadowRoot.addEventListener('input', e => this._onInput(e));
+    this._initOffersUI();
     this.shadowRoot.addEventListener('change', e => this._onInput(e));
     this.shadowRoot.addEventListener('click', e => this._onClick(e));
 
@@ -404,6 +448,41 @@ export class IgStoryComposer extends HTMLElement {
     const dark = this.state.theme !== 'light';
     this.style.setProperty('--accent', dark ? '#ffffff' : '#000000');
     this.style.setProperty('--accent-ink', dark ? '#000000' : '#ffffff');
+  }
+
+  _initOffersUI() {
+    const root = this.shadowRoot;
+    const serviceSel = root.querySelector('[data-role="service-select"]');
+    if (!serviceSel || serviceSel.dataset.ready) return;
+    serviceSel.dataset.ready = '1';
+    for (const sv of SERVICIOS) {
+      const opt = document.createElement('option');
+      opt.value = sv.id;
+      opt.textContent = `${sv.icon} ${sv.nombre}`;
+      serviceSel.appendChild(opt);
+    }
+    const offInput = root.querySelector('[data-role="off-input"]');
+    const preview = root.querySelector('[data-role="price-preview"]');
+    const markVariant = (v) => root.querySelectorAll('[data-variant]').forEach(b => {
+      const active = b.getAttribute('data-variant') === v;
+      b.classList.toggle('primary', active);
+      b.style.opacity = active ? '1' : '.72';
+    });
+    const applyOffer = (variant) => {
+      const serviceId = serviceSel?.value || '';
+      const off = Number(offInput?.value || 0);
+      if (!serviceId) { if (preview) preview.textContent = 'Elegí un servicio primero.'; return; }
+      const r = _plantillaOferta(serviceId, variant, off);
+      if (!r) return;
+      const { out, p } = r;
+      if (preview) preview.textContent = `${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · Contado ${p.contado} · Ahorrás ${p.ahorro} · CFTEA ${p.cft}%`;
+      markVariant(variant);
+      this.setConfig(out);
+    };
+    serviceSel.addEventListener('change', () => applyOffer(root.querySelector('[data-variant].primary')?.getAttribute('data-variant') || 'cuota'));
+    offInput?.addEventListener('input', () => { if (serviceSel?.value) applyOffer(root.querySelector('[data-variant].primary')?.getAttribute('data-variant') || 'cuota'); });
+    root.querySelectorAll('[data-variant]').forEach(btn => btn.addEventListener('click', () => applyOffer(btn.getAttribute('data-variant') || 'cuota')));
+    markVariant('cuota');
   }
 
   _onInput(e) {
@@ -765,7 +844,36 @@ export class IgStoryComposer extends HTMLElement {
       }
     }
 
-    if (s.template === 'minimal') {
+    if (s.template === 'servicio-precio') {
+      this._drawBrand(ctx, S(90), safeTop, S(330), S(120), 'left');
+      const w = this._measure(ctx, s.web || '', S(18), 400);
+      if (s.web) {
+        ctx.fillStyle = accent; ctx.fillRect(W - S(90) - w - S(28), safeTop + S(32), w + S(28), S(44));
+        ctx.fillStyle = inverse; drawText(ctx, s.web || '', W - S(90) - w - S(14), safeTop + S(62), S(18), 'left', 700);
+      }
+      const badge = s.promoText || '3 cuotas sin interés';
+      ctx.font = `800 ${S(26)}px ${SANS}`;
+      const bwBadge = ctx.measureText(badge).width + S(44);
+      ctx.fillStyle = accent; roundRect(ctx, S(90), S(980), bwBadge, S(58), S(14)); ctx.fill();
+      ctx.fillStyle = inverse; ctx.textAlign='left'; ctx.textBaseline='alphabetic'; ctx.fillText(badge, S(112), S(1020));
+
+      const t = this._fit(s.headline, 900, 2, 84, 44);
+      ctx.fillStyle = '#fafafa'; drawLines(ctx, t.lines, S(90), S(1125), t.size * 1.1, 'left');
+
+      const st = this._fit(s.subline, 860, 4, 30, 20);
+      ctx.fillStyle = muted; drawLines(ctx, st.lines, S(90), S(1125) + t.lines.length * t.size * 1.1 + S(28), st.size * 1.35, 'left');
+
+      const cta = (s.cta || '').trim();
+      if (cta) {
+        ctx.font = `700 ${S(34)}px ${SANS}`;
+        const bw = Math.min(W - S(180), ctx.measureText(cta).width + S(90));
+        const by = safeBottom - S(220); const bh = S(96);
+        ctx.fillStyle = accent; roundRect(ctx, S(90), by, bw, bh, S(18)); ctx.fill();
+        ctx.fillStyle = inverse; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillText(cta, S(90) + bw / 2, by + S(62));
+        ctx.textAlign='left';
+      }
+      drawHandle(ctx, s.footer || '', S(90), safeBottom - S(60), S(24), 'left', muted, 500, s.web ? `${s.web}  •  ` : '');
+    } else if (s.template === 'minimal') {
       this._drawBrand(ctx, W - S(90), safeTop, S(320), S(110), 'right');
       const contact = [s.web, s.footer].filter(Boolean).join('  ·  ');
       if (contact) {
