@@ -293,6 +293,8 @@ export class IgStoryComposer extends HTMLElement {
     this._loadBrandFont();
     if (this.state.image) this._loadImage(this.state.image);
     else this._render();
+    // Cargar servicios reales de la BD al conectar
+    this._cargarServiciosBD();
   }
 
   async _loadBrandFont() {
