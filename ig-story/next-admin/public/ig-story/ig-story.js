@@ -95,6 +95,9 @@ const FLOW_PALETTES = {
   ],
 };
 
+// Helper: formatear precio
+const fmt = (v) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
+
 const CSS = `
 :host {
   display: block;
@@ -900,6 +903,30 @@ export class IgStoryComposer extends HTMLElement {
     }
 
     if (s.template === 'servicio-precio') {
+      // ============================================================
+      // TEMPLATE SERVICIO-PRECIO — Layout estilo historia 9:16
+      // Jerarquía visual:
+      // 1. Top: Marca + sitio web
+      // 2. Título + badge de agenda/estado
+      // 3. Bloque precio principal: cuota destacada + total + badge "N cuotas sin interés"
+      // 4. A la derecha: recuadro ahorro ("Descuentazo: ahorrás $X" + "-XX.X% OFF")
+      // 4. Precio contado con ahorro + precio tachado
+      // 5. Lista limpia de incluidos con valores
+      // 6. Abajo: CTA DM ("Escribinos '[keyword]' por DM para reservar tu fecha") + botón visual "Enviar mensaje"
+      // 7. Pie: handle + web
+      // ============================================================
+      const { W, H } = this.layout;
+      const { S } = this.layout;
+      const accent = this._accent();
+      const inverse = this._inverse();
+      const muted = this._muted();
+      const txt = this._txt();
+      const dark = this.state.theme !== 'light';
+
+      // --- Helper: formatear precio ---
+      const fmt = (v) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
+
+      // --- Top: Marca + sitio web ---
       this._drawBrand(ctx, S(90), safeTop, S(330), S(120), 'left');
       if (s.web) {
         ctx.font = `700 ${S(18)}px ${FONT}`;
@@ -908,71 +935,183 @@ export class IgStoryComposer extends HTMLElement {
         ctx.fillStyle = inverse; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         ctx.fillText(s.web, W - S(90) - w - S(14), safeTop + S(62));
       }
-      // Stack anclado abajo, orden top→bottom: headline → precio → badge → features → subline.
-      // El precio queda PEGADO arriba del cartel de cuotas (petición del usuario).
-      const ctaTop = safeBottom - S(220); // top del botón CTA (alto S(96))
-      const minTop = safeTop + S(40);     // límite superior para el headline
-      const badge = String(s.promoText || '');
-      // 1) Subline (hasta 3 líneas): su última baseline abrazá al CTA
-      const st = fitText(ctx, s.subline, S(860), 3, S(28), S(20), 400);
-      const subLH = st.size * 1.35;
-      const subStart = ctaTop - S(36) - (st.lines.length - 1) * subLH;
-      // 2) Headline (se mide primero: define el tamaño del precio)
-      const t = fitText(ctx, String(s.headline || ''), S(890), 2, S(84), S(48), 800);
-      const headLH = t.size * 1.1;
-      const ps = Math.min(S(56), t.size * 0.62);
-      const features = (Array.isArray(s.features) ? s.features : []).map((f) => String(f || '').trim()).filter(Boolean).slice(0, 4);
-      // 3) Layout bottom-up; si desborda el techo, se descartan las features
-      function layoutOferta(withFeat) {
-        let feat = null;
-        if (withFeat && features.length) {
-          const fitted = features.map((f) => fitText(ctx, `· ${f}`, S(860), 1, S(22), S(18), 400));
-          const fSize = Math.min(...fitted.map((f) => f.size));
-          const fLines = fitted.flatMap((f) => f.lines);
-          const fLH = fSize * 1.4;
-          const fLast = subStart - Math.max(S(30), st.size * 1.1) - (fLines.length - 1) * fLH;
-          feat = { lines: fLines, size: fSize, lh: fLH, first: fLast };
+
+      // --- Imagen del servicio (si existe) ---
+      let imgY = safeTop + S(110);
+      let imgH = S(320);
+      if (s.image) {
+        const img = this._assets?.image?.img;
+        if (img) {
+          ctx.save();
+          ctx.globalAlpha = 1;
+          const ir = img.width / img.height;
+          const tr = S(600) / imgH;
+          let iw = imgH * ir;
+          let ih = imgH;
+          if (iw > S(600)) { iw = S(600); ih = iw / ir; }
+          const ix = (W - iw) / 2;
+          const iy = imgY;
+          ctx.drawImage(img, ix, iy, iw, ih);
+          ctx.restore();
+          imgY += imgH + S(30);
         }
-        const aboveFeat = feat ? feat.first : subStart;
-        const badgeH = badge ? S(52) : 0;
-        const badgeTop = badge ? aboveFeat - S(24) - badgeH : null;
-        const aboveBadge = badgeTop !== null ? badgeTop : aboveFeat;
-        const precioBaseline = s.precioLine ? aboveBadge - S(16) : null;
-        const abovePrecio = precioBaseline !== null ? precioBaseline - ps * 1.15 : aboveBadge;
-        const headFirst = abovePrecio - S(34) - (t.lines.length - 1) * headLH;
-        return { feat, badgeTop, badgeH, precioBaseline, headFirst, ok: headFirst - t.size >= minTop };
       }
-      const L = layoutOferta(true).ok ? layoutOferta(true) : layoutOferta(false);
-      // Dibujo (de abajo hacia arriba): subline → features → badge → precio → headline
-      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = muted;
-      drawLines(ctx, st.lines, S(90), subStart, subLH, 'left');
-      if (L.feat) { ctx.fillStyle = muted; drawLines(ctx, L.feat.lines, S(90), L.feat.first, L.feat.lh, 'left'); }
-      if (badge) {
-        ctx.font = `800 ${S(24)}px ${FONT}`;
-        const bwBadge = ctx.measureText(badge).width + S(44);
-        ctx.fillStyle = accent; roundRect(ctx, S(90), L.badgeTop, bwBadge, L.badgeH, S(14)); ctx.fill();
-        ctx.fillStyle = inverse; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-        ctx.fillText(badge, S(112), L.badgeTop + S(36));
-      }
-      if (s.precioLine) {
-        const pt = fitText(ctx, String(s.precioLine), S(890), 1, ps, S(28), 800);
-        ctx.fillStyle = accent;
-        drawLines(ctx, pt.lines, S(90), L.precioBaseline, pt.size * 1.15, 'left');
-      }
+
+      // --- Título + Badge agenda/estado ---
+      const badge = String(s.promoText || '');
+      const titleY = imgY + S(20);
+      const t = this._fit(s.headline || '', S(890), 2, S(84), S(48));
       ctx.fillStyle = txt;
-      drawLines(ctx, t.lines, S(90), L.headFirst, headLH, 'left');
-      // CTA + footer (posiciones de siempre, ancladas a ctaTop)
-      const cta = String(s.cta || '').trim();
-      if (cta) {
-        ctx.font = `700 ${S(34)}px ${FONT}`;
-        const bw = Math.min(W - S(180), ctx.measureText(cta).width + S(90));
-        const bh = S(96);
-        ctx.fillStyle = accent; roundRect(ctx, S(90), ctaTop, bw, bh, S(18)); ctx.fill();
-        ctx.fillStyle = inverse; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(cta, S(90) + bw / 2, ctaTop + bh / 2);
-        ctx.textAlign = 'left';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.font = `900 ${t.size}px ${SANS}`;
+      t.lines.forEach((ln, i) => ctx.fillText(ln, W/2, titleY + i * t.size * 1.15));
+      let cursorY = titleY + t.lines.length * t.size * 1.15 + S(16);
+
+      if (badge) {
+        const bw = ctx.measureText(badge).width + S(48);
+        const bh = S(56);
+        const bx = W/2 - bw/2;
+        ctx.fillStyle = accent; roundRect(ctx, bx, cursorY, bw, bh, S(16)); ctx.fill();
+        ctx.fillStyle = inverse; ctx.font = `800 ${S(22)}px ${FONT}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(badge, W/2, cursorY + bh/2);
+        cursorY += bh + S(20);
       }
+
+      // --- Precio principal: Cuota destacada ---
+      const precioLine = s.precioLine || '';
+      if (precioLine) {
+        const ps = Math.min(S(80), S(84) * 0.85);
+        ctx.fillStyle = accent;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.font = `900 ${ps}px ${FONT}`;
+        ctx.fillText(precioLine, W/2, cursorY + ps);
+        cursorY += ps + S(10);
+      }
+
+      // --- Total en cuotas + badge "N cuotas sin interés" ---
+      const p = s.precio;
+      if (p) {
+        const totalCuotas = fmt(p.totalCuotas || p.total || 0);
+        const cuotas = p.cuotas || 3;
+        const cuota = fmt(p.cuota || 0);
+        const sinInteres = `${cuotas} cuotas sin interés`;
+        const totalLabel = `Total: ${totalCuotas}`;
+        const fullLine = `${cuota} × ${cuotas}  ·  ${totalLabel}  ·  ${sinInteres}`;
+        
+        ctx.font = `600 ${S(28)}px ${FONT}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillStyle = txt;
+        ctx.fillText(fullLine, W/2, cursorY);
+        cursorY += S(40);
+
+        // Badge "N cuotas sin interés" pequeño debajo
+        ctx.font = `700 ${S(20)}px ${FONT}`;
+        const bwBadge = ctx.measureText(sinInteres).width + S(40);
+        const bh = S(44);
+        const bx = W/2 - bwBadge/2;
+        ctx.fillStyle = accent; roundRect(ctx, bx, cursorY, bwBadge, bh, S(12)); ctx.fill();
+        ctx.fillStyle = inverse; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(sinInteres, W/2, cursorY + bh/2);
+        cursorY += bh + S(16);
+      }
+
+      // --- Caja ahorro a la derecha (flotante) ---
+      if (p && p.ahorro) {
+        const ahorro = fmt(p.ahorro);
+        const pct = p.ahorroPct ? `${p.ahorroPct}%` : '';
+        const label = pct ? `Descuentazo: ahorrás ${ahorro}  -  ${pct} OFF` : `Descuentazo: ahorrás ${ahorro}`;
+        
+        const boxW = S(280);
+        const boxH = S(80);
+        const boxX = W - S(90) - boxW;
+        const boxY = imgY + S(20);
+        
+        ctx.fillStyle = 'rgba(236,72,153,0.12)'; roundRect(ctx, boxX, boxY, boxW, boxH, S(16)); ctx.fill();
+        ctx.strokeStyle = accent; ctx.lineWidth = 1.5; roundRect(ctx, boxX, boxY, boxW, boxH, S(16)); ctx.stroke();
+        
+        ctx.fillStyle = accent; ctx.font = `800 ${S(16)}px ${FONT}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText('🔥  DESCUENTAZO', boxX + boxW/2, boxY + S(12));
+        ctx.fillStyle = txt; ctx.font = `600 ${S(18)}px ${FONT}`;
+        ctx.fillText(label, boxX + boxW/2, boxY + S(44));
+      }
+
+      // --- Precio contado con ahorro + precio tachado ---
+      if (p) {
+        const contado = fmt(p.contado || 0);
+        const antes = fmt(p.antes || 0);
+        const ahorro = fmt(p.ahorro || 0);
+        
+        cursorY += S(10);
+        // Precio contado grande
+        ctx.fillStyle = accent;
+        ctx.font = `800 ${S(40)}px ${FONT}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(`Contado: ${contado}`, W/2, cursorY + S(40));
+        
+        cursorY += S(50);
+        // Ahorro + precio anterior tachado
+        ctx.fillStyle = muted;
+        ctx.font = `500 ${S(22)}px ${FONT}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(`Ahorrás ${ahorro}  ·  Antes ${antes}`, W/2, cursorY + S(22));
+        // Línea tachada sobre "Antes"
+        const antesW = ctx.measureText(`Antes ${antes}`).width;
+        const strikeX = W/2 - antesW/2;
+        const strikeY = cursorY + S(22) - S(8);
+        ctx.strokeStyle = muted; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(strikeX, strikeY); ctx.lineTo(strikeX + antesW, strikeY); ctx.stroke();
+      }
+
+      // --- Lista de incluidos ---
+      const features = (Array.isArray(s.features) ? s.features : []).map((f) => String(f || '').trim()).filter(Boolean).slice(0, 6);
+      if (features.length) {
+        cursorY += S(30);
+        ctx.fillStyle = muted;
+        ctx.font = `500 ${S(16)}px ${FONT}`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        features.forEach((f, i) => {
+          const fy = cursorY + i * S(28);
+          // Bullet
+          ctx.fillStyle = accent;
+          ctx.beginPath(); ctx.arc(S(90), fy + S(14), S(4), 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = txt;
+          ctx.font = `400 ${S(20)}px ${FONT}`;
+          ctx.fillText(f, S(110), fy + S(24));
+        });
+        cursorY += features.length * S(28) + S(20);
+      }
+
+      // --- CTA DM: "Escribinos '[keyword]' por DM para reservar tu fecha" ---
+      const keyword = s.keyword || 'INFO';
+      const ctaDM = `Escribinos '${keyword}' por DM para reservar tu fecha`;
+      
+      const ctaY = H - S(220);
+      const boxW = W - S(180);
+      const boxH = S(110);
+      const boxX = S(90);
+      const boxY = H - S(220) - boxH;
+      
+      // Fondo caja CTA
+      ctx.fillStyle = 'rgba(236,72,153,0.12)'; roundRect(ctx, boxX, boxY, W - S(180), boxH, S(20)); ctx.fill();
+      ctx.strokeStyle = accent; ctx.lineWidth = 2; roundRect(ctx, boxX, boxY, W - S(180), boxH, S(20)); ctx.stroke();
+      
+      // Texto CTA
+      ctx.fillStyle = txt; ctx.font = `500 ${S(22)}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(ctaDM, W/2, boxY + S(20));
+      
+      // Botón visual "Enviar mensaje"
+      const btnW = S(260), btnH = S(56);
+      const btnX = W/2 - btnW/2;
+      const btnY = boxY + boxH - btnH - S(16);
+      ctx.fillStyle = accent; roundRect(ctx, btnX, btnY, btnW, btnH, S(16)); ctx.fill();
+      ctx.fillStyle = inverse; ctx.font = `700 ${S(22)}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Enviar mensaje', W/2, btnY + btnH/2);
+
+      // --- Pie: handle + web ---
       drawHandle(ctx, s.footer || '', S(90), safeBottom - S(60), S(24), 'left', muted, 500, s.web ? `${s.web}  ·  ` : '');
     } else if (s.template === 'minimal') {
       this._drawBrand(ctx, W - S(90), safeTop, S(320), S(110), 'right');

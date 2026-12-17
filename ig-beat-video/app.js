@@ -359,6 +359,19 @@ function bindEvents() {
   $("#recordBtn").addEventListener("click", renderVideo);
   $("#pngBtn").addEventListener("click", () => exportPng());
   $("#coverBtn").addEventListener("click", () => exportPng({ aspect: "4:5" }));
+  $("#simulatorBtn").addEventListener("click", () => {
+    const comp = $("#composer");
+    if (!comp || !state.beat) return;
+    const beat = state.beat;
+    const cover = beat.coverUrl || beat.coverPath;
+    const params = new URLSearchParams({
+      cover: cover,
+      caption: beat.title,
+      title: beat.title,
+      kind: 'reel',
+    });
+    window.open(`/simulador?${params.toString()}`, '_blank');
+  });
 
   const rcSpeed = $("#rcSpeed");
   if (rcSpeed) {
