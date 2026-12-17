@@ -1,9 +1,55 @@
 ﻿// <ig-calendar>: calendario comercial de El Búnker. Sin dependencias.
-import { SERVICIOS, formatearPrecio } from '../ig-story/services.config.js';
+import { SERVICIOS as SERVICIOS_LOCAL, formatearPrecio } from '../ig-story/services.config.js';
 
 const KEY = 'ig-calendar:v1';
 const PENDING = 'ig-calendar:pending';
 const PACK = 'mezcla-mastering';
+
+// Ajuste de marketing: % de descuento sobre el precio real pagando contado.
+// El precio base sale de la BD (bunker.service_catalog.base_price_ars).
+const DESCUENTO_CONTADO = 0.10;
+const CUOTAS_SIN_INTERES = 3;
+
+// Lista activa: empieza con la config local y se reemplaza por la BD si responde.
+let SERVICIOS = SERVICIOS_LOCAL;
+
+/** Trae los servicios reales de /api/services (Neon) y los adapta al formato del calendario. */
+export async function cargarServiciosDelBunker() {
+  try {
+    const r = await fetch('/api/services', { cache: 'no-store' });
+    const data = await r.json();
+    if (data.source === 'db' && Array.isArray(data.services) && data.services.length) {
+      SERVICIOS = data.services.map((s) => {
+        const precio = Math.round(Number(s.precio) || 0);
+        const cuotas = CUOTAS_SIN_INTERES;
+        const totalCuotas = precio; // 3 cuotas sin interés: el total es el precio real de la BD
+        const cuota = Math.round(totalCuotas / cuotas);
+        const contado = Math.round(precio * (1 - DESCUENTO_CONTADO));
+        return {
+          id: s.id,
+          nombre: s.nombre,
+          slug: s.id,
+          icon: '🎛️',
+          descripcion: (s.inclusions || []).slice(0, 4).join(' · '),
+          precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
+          caracteristicas: (s.inclusions || []).slice(0, 5),
+          template: {
+            headline: s.nombre,
+            subline: (s.inclusions || [])[0] || '',
+            cta: 'Quiero más info',
+            promoText: `${cuotas} cuotas sin interés`,
+            template: 'servicio-precio',
+            theme: 'dark',
+          },
+        };
+      });
+      return true;
+    }
+  } catch {
+    // Sin BD o sin conexión: se usan los precios locales de services.config.js
+  }
+  return false;
+}
 
 // [mes-día, título, texto, servicio, días de anticipo]
 const FECHAS = [
@@ -133,6 +179,8 @@ class IgCalendar extends HTMLElement {
     this.mes = 0;
     try { this.edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.edits = {}; }
     this.render();
+    // Precios reales de la BD: re-renderiza cuando llegan
+    cargarServiciosDelBunker().then((ok) => { if (ok && this.shadowRoot) this.render(); });
   }
 
   get posts() {

@@ -1,6 +1,35 @@
 import { DEFAULT_COPY } from './ig-story.defaults.js';
 import { SERVICIOS, formatearPrecio } from './services.config.js';
 
+// Servicios activos: config local por defecto; la BD (bunker.service_catalog) gana si responde.
+const DESCUENTO_CONTADO = 0.10; // % de descuento sobre el precio real pagando contado
+const CUOTAS_SIN_INTERES = 3;
+let SERVICIOS_ACTIVOS = SERVICIOS;
+async function _cargarServiciosBD() {
+  try {
+    const r = await fetch('/api/services', { cache: 'no-store' });
+    const data = await r.json();
+    if (data.source === 'db' && Array.isArray(data.services) && data.services.length) {
+      SERVICIOS_ACTIVOS = data.services.map((s) => {
+        const precio = Math.round(Number(s.precio) || 0);
+        const cuotas = CUOTAS_SIN_INTERES;
+        const totalCuotas = precio; // 3 cuotas sin interes: el total es el precio real de la BD
+        const cuota = Math.round(totalCuotas / cuotas);
+        const contado = Math.round(precio * (1 - DESCUENTO_CONTADO));
+        return {
+          id: s.id, nombre: s.nombre, icon: '🎛️',
+          descripcion: (s.inclusions || []).slice(0, 4).join(' · '),
+          precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
+          caracteristicas: (s.inclusions || []).slice(0, 5),
+          template: { headline: s.nombre, subline: (s.inclusions || [])[0] || '', cta: 'Quiero más info', promoText: `${cuotas} cuotas sin interés`, template: 'servicio-precio', theme: 'dark' },
+        };
+      });
+      return true;
+    }
+  } catch { /* sin BD: se usa la config local */ }
+  return false;
+}
+
 function _cftea(contado, cuota, n) {
   if (!contado || !cuota || !n || cuota * n <= contado) return 0;
   let lo = 0, hi = 1;
@@ -11,7 +40,7 @@ function _cftea(contado, cuota, n) {
   return Math.round(((1 + lo) ** 12 - 1) * 100);
 }
 function _precioServicio(servicioId, off = 0) {
-  const s = SERVICIOS.find((x) => x.id === servicioId);
+  const s = SERVICIOS_ACTIVOS.find((x) => x.id === servicioId);
   if (!s) return null;
   const k = 1 - (Math.min(90, Math.max(0, off)) / 100);
   const { contado, cuotas, totalCuotas, moneda } = s.precios;
@@ -453,12 +482,19 @@ export class IgStoryComposer extends HTMLElement {
     const serviceSel = root.querySelector('[data-role="service-select"]');
     if (!serviceSel || serviceSel.dataset.ready) return;
     serviceSel.dataset.ready = '1';
-    for (const sv of SERVICIOS) {
-      const opt = document.createElement('option');
-      opt.value = sv.id;
-      opt.textContent = `${sv.icon} ${sv.nombre}`;
-      serviceSel.appendChild(opt);
-    }
+    const fillOptions = () => {
+      const prev = serviceSel.value;
+      serviceSel.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: 'Elegí un servicio' }));
+      for (const sv of SERVICIOS_ACTIVOS) {
+        const opt = document.createElement('option');
+        opt.value = sv.id;
+        opt.textContent = `${sv.icon || ''} ${sv.nombre}`.trim();
+        serviceSel.appendChild(opt);
+      }
+      if (prev && SERVICIOS_ACTIVOS.some((x) => x.id === prev)) serviceSel.value = prev;
+    };
+    fillOptions();
+    _cargarServiciosBD().then((ok) => { if (ok) fillOptions(); });
     const offInput = root.querySelector('[data-role="off-input"]');
     const preview = root.querySelector('[data-role="price-preview"]');
     const markVariant = (v) => root.querySelectorAll('[data-variant]').forEach(b => {
