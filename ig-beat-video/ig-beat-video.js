@@ -1083,9 +1083,14 @@ export class BeatVideoComposer extends HTMLElement {
     ctx.beginPath();ctx.moveTo(W/2-lw/2,ly+lsz*1.14);ctx.lineTo(W/2+lw/2,ly+lsz*1.14);ctx.stroke();
     ctx.restore();
 
-    // 3 puntos breves arriba del botón de pago (checks grises estilo web El Búnker)
+    // Botón de pago (MercadoPago) - PRIMERO
     if(this.config.showMercadoPago!==false){
-      const pp=this._appear(t,0.76);ctx.save();ctx.globalAlpha=pp.alpha*fd;ctx.translate(0,pp.offset);
+      const mp=this._appear(t,0.76);ctx.save();ctx.globalAlpha=mp.alpha*fd;ctx.translate(0,mp.offset);this._drawMPButton(W/2,L.mpTop);ctx.restore();
+    }
+
+    // 3 puntos breves DEBAJO del botón de pago (checks grises estilo web El Búnker)
+    if(this.config.showMercadoPago!==false){
+      const pp=this._appear(t,0.88);ctx.save();ctx.globalAlpha=pp.alpha*fd;ctx.translate(0,pp.offset);
       const labels=["Descarga inmediata","Licencia para uso comercial","Formato WAV"];
       const ps=L.mpPointSize,pgap=L.mpPointGap;
       ctx.font=`400 ${ps}px ${SANS}`;ctx.textAlign="left";ctx.textBaseline="middle";
@@ -1107,10 +1112,6 @@ export class BeatVideoComposer extends HTMLElement {
         ctx.fillText(lb,startX+checkSize+tg,cy);
       });
       ctx.restore();
-    }
-
-    if(this.config.showMercadoPago!==false){
-      const mp=this._appear(t,0.8);ctx.save();ctx.globalAlpha=mp.alpha*fd;ctx.translate(0,mp.offset);this._drawMPButton(W/2,L.mpTop);ctx.restore();
     }
   }
 
@@ -1217,6 +1218,7 @@ export class BeatVideoComposer extends HTMLElement {
     const r=L.padButtonSize/2;
     return [
       {id:"play",sym:"pause",x:L.padCenterX,y:L.playY??L.padCenterY,r:L.playY?44:r,label:L.playY?"":"play / pausa"},
+      {id:"mute",sym:"mute",x:L.padCenterX,y:L.playY??L.padCenterY+120,r:28,label:"mutear",visualOnly:true},
       {id:"fast",sym:"forward",x:L.speedX??L.padRightX,y:L.speedY??L.padCenterY,r:L.speedY?44:r,label:"MANTENER",visualOnly:true},
     ];
   }
@@ -1246,6 +1248,12 @@ export class BeatVideoComposer extends HTMLElement {
         ctx.fillStyle=on?BLACK:WHITE;
         ctx.fillRect(b.x-barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
         ctx.fillRect(b.x+barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
+      }else if(b.sym==="mute"){
+        // Mute: speaker with slash
+        ctx.fillStyle=on?BLACK:WHITE;
+        ctx.font=`bold ${Math.round(k*1.2)}px Arial, "Segoe UI", system-ui, sans-serif`;
+        ctx.textAlign="center";ctx.textBaseline="middle";
+        ctx.fillText("🔇",b.x,b.y+1);
       }else if(b.sym==="forward"){
         // Fast forward: "2x" text in circle (Instagram Reels style)
         ctx.fillStyle=on?BLACK:WHITE;
