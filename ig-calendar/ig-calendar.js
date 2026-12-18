@@ -117,12 +117,12 @@ export function precioDe(post) {
   const c = Math.round(contado * k), q = Math.round((totalCuotas * k) / cuotas);
   const f = (v) => formatearPrecio(v, moneda);
   // CFTEA contra el precio de lista (cuotas sin interés); el descuento de contado no es financing.
-  const total = q * cuotas;
+  const total = Math.round(totalCuotas * k);
   const ahorro = Math.max(0, total - c);
   const ahorroPct = total ? Math.round((ahorro / total) * 100) : 0;
-  return { servicio: s.nombre, off: post.off || 0, cuotas, antes: f(contado), contado: f(c),
+  return { servicio: s.nombre, off: post.off || 0, cuotas, antes: f(total), contado: f(c),
     cuota: f(q), total: f(total), ahorro: f(ahorro), ahorroPct,
-    cft: cftea(Math.round(totalCuotas * k), q, cuotas) };
+    cft: cftea(total, q, cuotas) };
 }
 
 export const VARIANTES = {
@@ -174,7 +174,9 @@ export function plantillaDe(post) {
     out.subline = [post.caption, post.bono || 'Bono incluido', packLine, legal].filter(Boolean).join(' · ');
   }
   out.promo = Boolean(p.off);
-  out.promoText = p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`;
+  out.promoText = v === 'contado'
+    ? (p.off ? `${p.off}% OFF` : 'PAGO AL CONTADO')
+    : (p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`);
   return out;
 }
 

@@ -48,10 +48,12 @@ function _precioServicio(servicioId, off = 0) {
   const k = 1 - (Math.min(90, Math.max(0, off)) / 100);
   const { contado, cuotas, totalCuotas, moneda } = s.precios;
   const c = Math.round(contado * k);
-  const q = Math.round((totalCuotas * k) / cuotas);
+  const totalLista = Math.round(totalCuotas * k);
+  const q = Math.round(totalLista / cuotas);
   const f = (v) => formatearPrecio(v, moneda);
   // CFTEA contra el precio de lista (las cuotas son "sin interés"); el descuento de contado es un descuento, no un financing.
-  return { nombre: s.nombre, cta: s.template?.cta || 'Reservá tu fecha', off, cuotas, antes: f(contado), contado: f(c), cuota: f(q), total: f(q * cuotas), cft: _cftea(Math.round(totalCuotas * k), q, cuotas), ahorro: f(Math.max(0, (q * cuotas) - c)), _num: { antes: contado, contado: c, cuota: q, total: q * cuotas, ahorro: Math.max(0, (q * cuotas) - c) } };
+  const ahorro = Math.max(0, totalLista - c);
+  return { nombre: s.nombre, cta: s.template?.cta || 'Reservá tu fecha', off, cuotas, antes: f(totalLista), contado: f(c), cuota: f(q), total: f(totalLista), cft: _cftea(totalLista, q, cuotas), ahorro: f(ahorro), _num: { antes: totalLista, contado: c, cuota: q, total: totalLista, ahorro } };
 }
 function _plantillaOferta(servicioId, variante='cuota', off=0) {
   const p = _precioServicio(servicioId, off);
@@ -79,8 +81,11 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
     ahorroIndividualPct: totalIndividual ? (s?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
   };
   out.keyword = s?.template?.keyword || s?.keyword || (servicioId === 'pack-completo' ? 'PACK' : 'INFO');
-  if (variante === 'cuota') { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + legal; }
-  else if (variante === 'contado') { out.precioLine = p.contado; out.subline = packLine + (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`; }
+  if (variante === 'contado') {
+    out.promoText = off > 0 ? `${off}% OFF` : 'PAGO AL CONTADO';
+    out.precioLine = p.contado;
+    out.subline = packLine + (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`;
+  } else if (variante === 'cuota') { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + legal; }
   else { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + `Bono incluido. ${legal}`; }
   return { out, p };
 }
@@ -940,6 +945,7 @@ export class IgStoryComposer extends HTMLElement {
       // --- Bloque de precio ---
       if (P) {
         const cardW = S(320), cardH = S(146);
+        const isContado = Boolean(P.contado && (s.precioLine === P.contado));
         const showSave = Boolean(P.ahorroIndividual || P.ahorro);
         const priceMaxW = showSave ? maxW - cardW - S(32) : maxW;
         const main = s.precioLine || (P.cuota ? `${P.cuota} × ${P.cuotas}` : '');
@@ -963,7 +969,9 @@ export class IgStoryComposer extends HTMLElement {
 
           const subTxt = P.ahorroIndividualPct
             ? `${P.ahorroIndividualPct}% OFF vs. por separado`
-            : `${P.ahorroPct || 0}% OFF pagando contado`;
+            : isContado
+              ? `${P.ahorroPct || 0}% OFF vs. precio de lista`
+              : `${P.ahorroPct || 0}% OFF pagando contado`;
           const subF = fitText(ctx, subTxt, cardW - S(28), 1, S(18), S(12), 600);
           ctx.fillStyle = muted; ctx.font = `600 ${subF.size}px ${FONT}`;
           ctx.fillText(subF.lines[0] || '', cx + cardW / 2, cy + S(106));
@@ -976,16 +984,26 @@ export class IgStoryComposer extends HTMLElement {
           ctx.fillText(mf.lines[0] || '', padX, priceY);
         }
 
-        const detail = `${P.cuotas || 3} cuotas de ${P.cuota} · Total ${P.totalCuotas}`;
+        const detail = isContado
+          ? `Precio de lista ${P.totalCuotas}`
+          : `${P.cuotas || 3} cuotas de ${P.cuota} · Total ${P.totalCuotas}`;
         const df = fitText(ctx, detail, priceMaxW, 1, S(23), S(15), 500);
         ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         ctx.font = `500 ${df.size}px ${FONT}`;
         ctx.fillText(df.lines[0] || '', padX, priceY + S(92));
+        if (isContado && df.lines[0]) {
+          const lw = ctx.measureText(df.lines[0]).width;
+          ctx.strokeStyle = muted; ctx.lineWidth = Math.max(1.5, S(2));
+          ctx.beginPath();
+          ctx.moveTo(padX, priceY + S(92) + df.size * 0.62);
+          ctx.lineTo(padX + lw, priceY + S(92) + df.size * 0.62);
+          ctx.stroke();
+        }
 
         cursorY = priceY + Math.max(cardH + S(8), S(126));
 
         // Contado (si el precio grande no es ya el contado)
-        if (P.contado && main !== P.contado) {
+        if (P.contado && !isContado) {
           const contText = `Contado ${P.contado}`;
           const cf = fitText(ctx, contText, maxW * 0.55, 1, S(36), S(24), 800);
           ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -1021,7 +1039,9 @@ export class IgStoryComposer extends HTMLElement {
           cursorY += S(36);
         }
 
-        const legal = `CFTEA ${P.cft ?? 0}% · 3 cuotas sin interés`;
+        const legal = isContado
+          ? 'Precio final pagando al contado'
+          : `CFTEA ${P.cft ?? 0}% · ${P.cuotas} cuotas sin interés`;
         ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         ctx.font = `500 ${S(18)}px ${FONT}`;
         ctx.fillText(legal, padX, cursorY);
