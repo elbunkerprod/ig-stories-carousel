@@ -301,6 +301,14 @@ class IgCalendar extends HTMLElement {
       if (this.shadowRoot) this.render();
       this._avisarHoy();
     });
+    // Escuchar eventos guardados desde el composer (cross-tab)
+    window.addEventListener('ig-calendar:event-saved', (e) => {
+      this.render();
+    });
+    // También escuchar storage events para sync entre pestañas
+    window.addEventListener('storage', (e) => {
+      if (e.key === CUSTOM_EVENTS_KEY) this.render();
+    });
   }
 
   // Custom events management
@@ -342,7 +350,8 @@ class IgCalendar extends HTMLElement {
   }
 
   abrir(post) {
-    const config = plantillaDe(post);
+    // Para eventos personalizados, usar la plantilla guardada si existe
+    const config = post.plantillaGuardada ? { ...post.plantillaGuardada } : plantillaDe(post);
     const ev = new CustomEvent('calendar:open', { detail: { post, config }, cancelable: true, bubbles: true, composed: true });
     if (!this.dispatchEvent(ev)) return;
     sessionStorage.setItem(PENDING, JSON.stringify(config));
@@ -581,7 +590,6 @@ class IgCalendar extends HTMLElement {
   // con la misma suavidad del hamburguesa → X.
   _abrirDia(dayKey, cell) {
     const eventos = this.posts.filter((p) => p.scheduled_at.startsWith(dayKey));
-    if (!eventos.length) return;
     const [y, m, d] = dayKey.split('-');
     const fecha = new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
     const overlay = h('div', { className: 'overlay' });
@@ -589,7 +597,14 @@ class IgCalendar extends HTMLElement {
       h('div', { className: 'overlay-head' },
         h('strong', { textContent: fecha }),
         h('button', { textContent: '✕ Cerrar', onclick: () => cerrar() })));
-    for (const ev of eventos) panel.appendChild(this.card(ev));
+    
+    if (eventos.length) {
+      for (const ev of eventos) panel.appendChild(this.card(ev));
+    } else {
+      // Día sin eventos: mostrar formulario para crear uno nuevo
+      panel.appendChild(this._formNuevoEvento(dayKey));
+    }
+    
     overlay.appendChild(panel);
     this.shadowRoot.appendChild(overlay);
 
@@ -634,6 +649,65 @@ class IgCalendar extends HTMLElement {
         panel.style.opacity = '1';
       }
     });
+  }
+
+  _formNuevoEvento(dayKey) {
+    const article = h('article', { className: 'custom' });
+    const tituloInput = h('input', { type: 'text', placeholder: 'Título del evento (ej: Subir beat)', style: 'width:100%' });
+    const captionInput = h('textarea', { rows: 2, placeholder: 'Texto / caption para la historia', style: 'width:100%' });
+    const servicioSelect = h('select', { style: 'width:100%' },
+      h('option', { value: '', textContent: 'Sin servicio / precio' }),
+      ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre })));
+    const tipoSelect = h('select', { style: 'width:100%' },
+      h('option', { value: 'custom', textContent: 'Evento personalizado' }),
+      h('option', { value: 'fecha', textContent: 'Fecha conmemorativa' }),
+      h('option', { value: 'agenda', textContent: 'Agenda abierta' }));
+    
+    const crear = () => {
+      const titulo = tituloInput.value.trim();
+      if (!titulo) { alert('Poné un título'); return; }
+      const scheduled_at = `${dayKey}T18:00:00-03:00`;
+      const id = `custom-${dayKey}-${titulo.replace(/\s+/g, '-').toLowerCase()}-${Date.now()}`;
+      const event = {
+        id,
+        scheduled_at,
+        tipo: tipoSelect.value,
+        titulo,
+        caption: captionInput.value.trim(),
+        servicio: servicioSelect.value,
+        off: 0,
+        estado: 'borrador',
+        media_url: '',
+        ig_media_id: null,
+      };
+      this.addCustomEvent(event);
+      cerrarOverlay();
+    };
+    
+    const btnCrear = h('button', { className: 'main', textContent: '➕ Crear evento', onclick: crear });
+    const btnAbrirComposer = h('button', { textContent: '🎨 Armar en Composer', onclick: () => {
+      // Abrir composer con fecha preseleccionada
+      sessionStorage.setItem('ig-calendar:prefill-date', dayKey);
+      location.href = this.getAttribute('composer-url') || '/historia';
+    }});
+    
+    article.append(
+      h('label', {}, 'Título ', tituloInput),
+      h('label', {}, 'Caption ', captionInput),
+      h('label', {}, 'Servicio ', servicioSelect),
+      h('label', {}, 'Tipo ', tipoSelect),
+      h('div', { className: 'row' }, btnCrear, btnAbrirComposer)
+    );
+    
+    const overlay = this.shadowRoot.querySelector('.overlay');
+    const cerrarOverlay = () => {
+      if (overlay) {
+        overlay.classList.remove('visible');
+        setTimeout(() => overlay.remove(), 280);
+      }
+    };
+    
+    return article;
   }
 }
 

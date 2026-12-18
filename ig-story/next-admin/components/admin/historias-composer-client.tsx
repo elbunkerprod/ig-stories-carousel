@@ -16,6 +16,14 @@ export function HistoriasComposerClient() {
       document.head.appendChild(script);
     }
 
+    // Importar y aplicar configuración pendiente del calendario
+    import('/ig-calendar/ig-calendar.js').then(({ aplicarPendiente }) => {
+      const composer = hostRef.current?.querySelector("ig-story-composer");
+      if (composer) {
+        aplicarPendiente(composer);
+      }
+    });
+
     const composer = hostRef.current?.querySelector("ig-story-composer");
     const onExport = () => {
       document.cookie = "bunker_historias_flash=1; path=/; max-age=60; SameSite=Lax";

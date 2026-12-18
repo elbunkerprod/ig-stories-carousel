@@ -176,6 +176,10 @@ const CSS = `
   --bg: #0a0a0a; --panel: #111111; --panel2: #181818; --line: #2a2a2a;
   --txt: #f5f5f5; --muted: #9b9b9b; --accent: #ffffff; --accent-ink: #000000;
 }
+:host(.light) {
+  --bg: #fafafa; --panel: #ffffff; --panel2: #f5f5f5; --line: #e5e5e5;
+  --txt: #0a0a0a; --muted: #666666; --accent: #000000; --accent-ink: #ffffff;
+}
 * { box-sizing: border-box; }
 .wrap { display: grid; grid-template-columns: minmax(320px, 430px) minmax(0, 1fr); gap: 20px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 18px; padding: 18px; }
@@ -364,6 +368,14 @@ export class IgStoryComposer extends HTMLElement {
       const key = ATTR_KEYS[name] || name;
       this.state[key] = BOOL_ATTRS.has(name) ? this.getAttribute(name) !== 'false' : this.getAttribute(name);
     }
+    // Verificar si venimos del calendario con una fecha preseleccionada
+    const prefillDate = sessionStorage.getItem('ig-calendar:prefill-date');
+    if (prefillDate) {
+      sessionStorage.removeItem('ig-calendar:prefill-date');
+      this.state.prefillDate = prefillDate;
+      // Opcional: mostrar un aviso
+      setTimeout(() => this._status(`Fecha preseleccionada: ${prefillDate}`, 'info'), 500);
+    }
     this._syncInputs();
     this._loadBrandFont();
     if (this.state.image) this._loadImage(this.state.image);
@@ -507,6 +519,94 @@ export class IgStoryComposer extends HTMLElement {
     }
   }
 
+  async _guardarEnCalendario() {
+    const s = this.state;
+    const config = this.getConfig();
+    
+    // Usar fecha preseleccionada o pedir al usuario
+    let fecha = s.prefillDate || '';
+    if (!fecha) {
+      const hoy = new Date();
+      fecha = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+      const input = prompt('Fecha del evento (YYYY-MM-DD):', fecha);
+      if (!input) return;
+      fecha = input;
+    }
+    
+    const titulo = prompt('Título del evento:', s.headline || 'Mi historia');
+    if (!titulo) return;
+    
+    // Crear el evento con la plantilla completa guardada
+    const eventData = {
+      fecha,
+      titulo,
+      config: {
+        ...config,
+        // Asegurar que tengamos los campos necesarios para reconstruir
+        servicioId: s.servicioId || '',
+        headline: s.headline || titulo,
+        subline: s.subline || '',
+        cta: s.cta || '',
+        ctaUrl: s.ctaUrl || '',
+        footer: s.footer || '',
+        web: s.web || '',
+        template: s.template || 'editorial',
+        theme: s.theme || 'dark',
+        image: s.image || '',
+        precio: s.precio || null,
+        precioLine: s.precioLine || '',
+        mode: s.mode || 'cuota',
+        features: s.features || [],
+        keyword: s.keyword || 'INFO',
+        ctaText: s.ctaText || '',
+        promo: s.promo || false,
+        promoText: s.promoText || '',
+        beatsCatalog: s.beatsCatalog || false,
+        linkArrow: s.linkArrow || false,
+        imageZoom: s.imageZoom || 100,
+        imageBW: s.imageBW || false,
+        overlay: s.overlay || 62,
+        focusX: s.focusX || 50,
+        focusY: s.focusY || 50,
+        grain: s.grain || true,
+        guides: s.guides || false,
+        logoScale: s.logoScale || 100,
+        brand: s.brand || 'EL BÚNKER',
+        ratio: s.ratio || '9:16',
+      }
+    };
+    
+    // Guardar en localStorage del calendario
+    try {
+      const KEY = 'ig-calendar:custom-events';
+      const existing = JSON.parse(localStorage.getItem(KEY)) || [];
+      const scheduled_at = `${fecha}T18:00:00-03:00`;
+      const id = `custom-${fecha}-${titulo.replace(/\s+/g, '-').toLowerCase()}-${Date.now()}`;
+      const event = {
+        id,
+        scheduled_at,
+        tipo: 'custom',
+        titulo,
+        caption: s.subline || '',
+        servicio: s.servicioId || '',
+        off: 0,
+        estado: 'borrador',
+        media_url: s.image || '',
+        ig_media_id: null,
+        plantillaGuardada: eventData.config,
+      };
+      existing.push(event);
+      localStorage.setItem(KEY, JSON.stringify(existing));
+      this._status('✅ Evento guardado en el calendario', 'ok');
+      
+      // Notificar al calendario si está abierto en otra pestaña
+      window.dispatchEvent(new CustomEvent('ig-calendar:event-saved', { detail: event }));
+    } catch (e) {
+      console.error('[Calendar] Save failed:', e);
+      this._status('❌ Error al guardar en calendario', 'err');
+    }
+  }
+
 
   /* Construcción ------------------------------------------------------ */
   _build() {
@@ -515,6 +615,13 @@ export class IgStoryComposer extends HTMLElement {
 <div class="wrap">
   <div class="panel">
     <div class="head"><h2>STORY COMPOSER</h2><span class="badge">IG · 9:16 · B&W</span></div>
+
+    <details class="card"><summary>Estilo · cómo se ve la imagen</summary><div class="card-body">
+        <p class="hint" style="margin:2px 0 0">Layout y tema del lienzo; independiente del servicio.</p>
+        <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option><option value="servicio-precio">Servicio + precio</option></select></label>
+        <label class="f">Tema<select data-key="theme"><option value="dark">Oscuro</option></select></label>
+        <div class="row"><label class="f"><input type="checkbox" data-key="flow"> Degradado</label><label class="f"><input type="checkbox" data-key="grain"> Grano sutil</label><label class="f"><input type="checkbox" data-key="guides"> Ver zona segura</label></div>
+      </div></details>
 
     <details class="card" open><summary>Ofertas · servicios y precios</summary><div class="card-body">
         <p class="hint" style="margin:2px 0 0">Elegí el servicio y la oferta; el precio se genera solo.</p>
@@ -527,13 +634,6 @@ export class IgStoryComposer extends HTMLElement {
         <label class="f">Descuento %<input type="number" min="0" max="90" value="0" data-role="off-input"></label>
         <p class="hint" data-role="price-preview" style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.45">Elegí un servicio: el servicio es el protagonista; el precio va abajo en menor tamaño y el detalle en chico.</p>
       </details>
-
-      <details class="card"><summary>Estilo · cómo se ve la imagen</summary><div class="card-body">
-        <p class="hint" style="margin:2px 0 0">Layout y tema del lienzo; independiente del servicio.</p>
-        <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option><option value="servicio-precio">Servicio + precio</option></select></label>
-        <label class="f">Tema<select data-key="theme"><option value="dark">Oscuro</option></select></label>
-        <div class="row"><label class="f"><input type="checkbox" data-key="flow"> Degradado</label><label class="f"><input type="checkbox" data-key="grain"> Grano sutil</label><label class="f"><input type="checkbox" data-key="guides"> Ver zona segura</label></div>
-      </div></details>
 
       <details class="card" open><summary>Contenido</summary><div class="card-body">
       <label class="f">Título<textarea data-key="headline" rows="3" placeholder="Tu título"></textarea></label>
@@ -579,6 +679,7 @@ export class IgStoryComposer extends HTMLElement {
       <button class="btn primary" data-action="download">Descargar PNG</button>
       <button class="btn" data-action="download-jpg">Descargar JPG (IG)</button>
       <button class="btn" data-action="send-telegram">📤 Enviar por Telegram</button>
+      <button class="btn sm" data-action="save-calendar">📅 Guardar en Calendario</button>
       <button class="btn sm" data-action="copy-config">Copiar config</button>
       <button class="btn sm" data-action="reset">Reset</button>
     </div>
@@ -819,6 +920,9 @@ export class IgStoryComposer extends HTMLElement {
     if (action === 'reset') {
       this.setConfig({ ...DEFAULT_COPY, image: '', logoScale: 100, overlay: 62, focusX: 50, focusY: 50, imageZoom: 100, imageBW: false, grain: true, guides: false, features: [], mode: 'cuota', useServiceImage: true, beatsCatalog: false });
       this._status('Valores restaurados', 'ok');
+    }
+    if (action === 'save-calendar') {
+      await this._guardarEnCalendario();
     }
     if (action === 'send-telegram') {
       await this._sendToTelegram();
@@ -1087,7 +1191,7 @@ export class IgStoryComposer extends HTMLElement {
     const glassStrokeW = Math.max(1, S(1.5));
     const txtColor = dark ? '#fafafa' : '#090909';
     const mutedColor = dark ? '#a3a3a3' : '#737373';
-    const accentColor = dark ? '#ec4899' : '#ec4899';
+    const accentColor = dark ? '#ffffff' : '#000000';
 
     // Glass pill button
     const drawGlassPill = (ctx, text, x, y, maxW, fontSize, minSize, weight = 700) => {
@@ -1349,11 +1453,6 @@ export class IgStoryComposer extends HTMLElement {
           yPill += pillH + S(28);
           y = yPill;
           legal = `CFTEA ${P.cft ?? 0}% · ${P.cuotas} cuotas sin interés`;
-        }
-          ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-          ctx.font = `700 ${S(24)}px ${FONT}`;
-          ctx.fillText('Bono incluido', padX, y);
-          y += S(38);
         }
 
         ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';

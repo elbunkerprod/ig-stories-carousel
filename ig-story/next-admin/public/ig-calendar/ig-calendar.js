@@ -1,0 +1,714 @@
+﻿// <ig-calendar>: calendario comercial de El Búnker. Sin dependencias.
+import { SERVICIOS as SERVICIOS_LOCAL, formatearPrecio } from '../ig-story/services.config.js';
+
+const KEY = 'ig-calendar:v1';
+const PENDING = 'ig-calendar:pending';
+const CUSTOM_EVENTS_KEY = 'ig-calendar:custom-events';
+const PACK = 'pack-completo';
+
+// Ajuste de marketing: % de descuento sobre el precio real pagando contado.
+// El precio base sale de la BD (bunker.service_catalog.base_price_ars).
+const DESCUENTO_CONTADO = 0.10;
+const CUOTAS_SIN_INTERES = 3;
+
+// Lista activa: empieza con la config local y se reemplaza por la BD si responde.
+let SERVICIOS = SERVICIOS_LOCAL;
+
+/** Trae los servicios reales de /api/services (Neon) y los adapta al formato del calendario.
+ *  Devuelve 'db' (precios reales), 'empty-db' (BD conectada pero sin filas visibles) o 'config' (fallback local). */
+export async function cargarServiciosDelBunker() {
+  try {
+    const r = await fetch('/api/services', { cache: 'no-store' });
+    const data = await r.json();
+    if (data.source === 'db' && (!Array.isArray(data.services) || !data.services.length)) {
+      return 'empty-db';
+    }
+    if (data.source === 'db' && Array.isArray(data.services) && data.services.length) {
+      SERVICIOS = data.services.map((s) => {
+        const cfgSrv = SERVICIOS_LOCAL.find((x) => x.id === s.id);
+        const precioBase = Math.round(Number(s.precio) || 0);
+        // Horas de grabación: la BD guarda el precio por hora; la referencia es el mínimo de horas.
+        const precio = cfgSrv?.precioPorHora ? precioBase * (cfgSrv.horasMinimas || 2) : precioBase;
+        const cuotas = CUOTAS_SIN_INTERES;
+        const totalCuotas = precio; // 3 cuotas sin interés: el total es el precio real de la BD
+        const cuota = Math.round(totalCuotas / cuotas);
+        const contado = Math.round(precio * (1 - DESCUENTO_CONTADO));
+        const promo3x2 = cfgSrv?.precioPorHora
+          ? { horas: 3, precio: precioBase * 2, precioSinPromo: precioBase * 3, ahorro: precioBase, ahorroPct: Math.round((precioBase / (precioBase * 3)) * 1000) / 10 }
+          : cfgSrv?.promo3x2;
+        return {
+          id: s.id,
+          nombre: s.nombre,
+          slug: s.id,
+          icon: '🎛️',
+          descripcion: (s.inclusions || []).slice(0, 4).join(' · '),
+          precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
+          caracteristicas: (Array.isArray(s.caracteristicas) && s.caracteristicas.length ? s.caracteristicas : (s.inclusions || [])).slice(0, 5),
+          // El desglose del pack (y extras de marketing) vive en la config local
+          ...(cfgSrv?.desglose
+            ? { desglose: cfgSrv.desglose, ahorroVsIndividual: cfgSrv.ahorroVsIndividual, ahorroVsIndividualPct: cfgSrv.ahorroVsIndividualPct }
+            : {}),
+          ...(cfgSrv?.beatsCatalog ? { beatsCatalog: true } : {}),
+          ...(cfgSrv?.precioPorHora ? { precioPorHora: true, horasMinimas: cfgSrv.horasMinimas || 2 } : {}),
+          ...(promo3x2 ? { promo3x2 } : {}),
+          template: {
+            ...(cfgSrv?.template || {}),
+            headline: s.nombre,
+            subline: cfgSrv?.template?.subline || (s.inclusions || [])[0] || '',
+            cta: cfgSrv?.template?.cta || 'Quiero más info',
+            promoText: `${cuotas} cuotas sin interés`,
+            template: 'servicio-precio',
+            theme: 'dark',
+          },
+        };
+      });
+      return 'db';
+    }
+  } catch {
+    // Sin BD o sin conexión: se usan los precios locales de services.config.js
+  }
+  return 'config';
+}
+
+// [mes-día, título, texto, servicio, días de anticipo]
+const FECHAS = [
+  ['01-23', 'Día Nacional del Músico', 'Feliz día a quienes hacen música.'],
+  ['02-12', 'San Valentín', 'Regalá una canción.'],
+  ['03-08', 'Vuelta a la facu', 'Estudiantes: una revisión extra en tu mezcla.', 'mezcla-y-master-grabacion'],
+  ['05-10', 'Hot Sale', 'Hot Sale en el estudio.', PACK, 7],
+  ['06-18', 'Día del Padre', 'Regalá una gift card de grabación.'],
+  ['06-30', 'Promo aguinaldo', 'Hasta el 7 de julio.', 'pack-completo'],
+  ['07-20', 'Día del Amigo', 'Vengan de a dos.', PACK, 5],
+  ['09-21', 'Día del Estudiante', 'Feliz primavera.'],
+  ['10-15', 'Día de la Madre', 'Regalá una canción dedicada.', 'pack-completo', 14],
+  ['11-01', 'Cyber Week', 'Cyber Week en el estudio.', PACK, 7],
+  ['11-26', 'Black Friday', 'Solo hoy.', 'mezcla', 3],
+  ['12-18', 'Gift cards de fin de año', 'Hasta el 24.', PACK],
+  ['12-27', 'Gracias', 'Gracias por confiar este año.'],
+];
+
+function generar(year) {
+  const out = [];
+  const add = (fecha, titulo, texto, servicio = '', tipo = 'fecha') => out.push({
+    id: `${fecha}-${titulo}`, scheduled_at: `${fecha}T18:00:00-03:00`, tipo, titulo,
+    caption: texto, servicio, off: 0, estado: 'borrador', media_url: '', ig_media_id: null,
+  });
+  for (const [md, titulo, texto, servicio, antes] of FECHAS) {
+    add(`${year}-${md}`, titulo, texto, servicio);
+    if (antes) {
+      const d = new Date(`${year}-${md}T12:00Z`);
+      d.setUTCDate(d.getUTCDate() - antes);
+      add(d.toISOString().slice(0, 10), `Anticipo: ${titulo}`, `Se viene ${titulo}.`);
+    }
+  }
+  for (let m = 1; m <= 12; m++) {
+    const dia = m === 11 ? '05' : '01';
+    add(`${year}-${String(m).padStart(2, '0')}-${dia}`, 'Agenda abierta', 'Abrimos la agenda del mes.', PACK, 'agenda');
+  }
+  return out;
+}
+
+// CFT efectivo anual: supone 1ª cuota a 30 días, sin gastos ni impuestos extra. Verificalo antes de publicar.
+export function cftea(contado, cuota, n) {
+  if (cuota * n <= contado) return 0;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 60; i++) {
+    const r = (lo + hi) / 2;
+    if (cuota * (1 - (1 + r) ** -n) / r > contado) lo = r; else hi = r;
+  }
+  return Math.round(((1 + lo) ** 12 - 1) * 100);
+}
+
+// Precio según descuento. Sale de services.config.js (única fuente de precios).
+export function precioDe(post) {
+  const s = SERVICIOS.find((x) => x.id === post.servicio);
+  if (!s) return null;
+  const k = 1 - (post.off || 0) / 100;
+  const { contado, cuotas, totalCuotas, moneda } = s.precios;
+  const c = Math.round(contado * k), q = Math.round((totalCuotas * k) / cuotas);
+  const f = (v) => formatearPrecio(v, moneda);
+  // CFTEA contra el precio de lista (cuotas sin interés); el descuento de contado no es financing.
+  const total = Math.round(totalCuotas * k);
+  const ahorro = Math.max(0, total - c);
+  const ahorroPct = total ? Math.round((ahorro / total) * 100) : 0;
+  return { servicio: s.nombre, off: post.off || 0, cuotas, antes: f(total), contado: f(c),
+    cuota: f(q), total: f(total), ahorro: f(ahorro), ahorroPct,
+    cft: cftea(total, q, cuotas) };
+}
+
+export const VARIANTES = {
+  cuota: 'A · Cuota protagonista',
+  total: 'D · Precio total (3 cuotas)',
+  promo3x2: 'E · Promo 3×2 (horas)',
+};
+
+// Lo que recibe <ig-story-composer>.setConfig()
+export function plantillaDe(post) {
+  const p = precioDe(post);
+  const v = post.variante || 'cuota';
+  const svc = SERVICIOS.find((x) => x.id === post.servicio);
+  const base = svc?.template;
+  // Pack: el desglose itemizado es el argumento de venta; va como features + línea de ahorro.
+  const totalIndividual = Array.isArray(svc?.desglose) ? svc.desglose.reduce((t, d) => t + (d.precio || 0), 0) : 0;
+  const ahorroPack = svc?.ahorroVsIndividual || (totalIndividual - (svc?.precios?.totalCuotas || 0));
+  const packLine = totalIndividual
+    ? `Por separado ${formatearPrecio(totalIndividual)} · Ahorrás ${formatearPrecio(ahorroPack)}${svc?.ahorroVsIndividualPct ? ` (${svc.ahorroVsIndividualPct}%)` : ''}.`
+    : '';
+  // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
+  const out = { headline: post.titulo, subline: post.caption, eyebrow: post.caption, cta: base?.cta || 'Reservá tu fecha',
+    promo: false, promoText: '', template: 'editorial', mode: v, precio: null, precioLine: '', keyword: base?.keyword || svc?.keyword || 'INFO',
+    bonoIncluido: v === 'bono', beatsCatalog: Boolean(svc?.beatsCatalog),
+    features: Array.isArray(svc?.desglose)
+      ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
+      : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4),
+    servicioId: post.servicio || '' };
+  if (!p) return out;
+  const legal = `Efectivo ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
+  out.template = 'servicio-precio';
+  out.headline = p.servicio;
+  out.cta = base?.cta || out.cta;
+  out.keyword = base?.keyword || svc?.keyword || (post.servicio === 'pack-completo' ? 'PACK' : 'INFO');
+  out.ctaText = svc?.template?.ctaText || '';
+  out.precio = {
+    cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado,
+    antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct, cft: p.cft,
+    porSeparado: totalIndividual ? formatearPrecio(totalIndividual) : '',
+    ahorroIndividual: totalIndividual ? formatearPrecio(ahorroPack) : '',
+    ahorroIndividualPct: totalIndividual ? (svc?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
+  };
+  if (v === 'promo3x2') {
+    const promo = svc?.promo3x2 || { horas: 3, precio: 45000, precioSinPromo: 67500, ahorro: 22500, ahorroPct: 33.3 };
+    const k = 1 - (post.off || 0) / 100;
+    const finalNum = Math.round(promo.precio * k);
+    const sinPromo = promo.precioSinPromo;
+    const ahorroNum = Math.max(0, sinPromo - finalNum);
+    const pct = sinPromo ? Math.round((ahorroNum / sinPromo) * 1000) / 10 : 0;
+    const cuotaNum = Math.round(finalNum / 3);
+    out.mode = 'promo3x2';
+    out.promo = true;
+    out.promoText = '3×2 · 3 HORAS';
+    out.precioLine = formatearPrecio(finalNum);
+    out.precio = {
+      ...out.precio,
+      cuota: formatearPrecio(cuotaNum), cuotas: 3, totalCuotas: formatearPrecio(finalNum),
+      contado: formatearPrecio(finalNum), antes: formatearPrecio(sinPromo),
+      ahorro: formatearPrecio(ahorroNum), ahorroPct: pct, cft: 0,
+      porSeparado: '', ahorroIndividual: '', ahorroIndividualPct: 0,
+    };
+    out.subline = [post.caption, `Promo 3×2: ${promo.horas} horas por el precio de 2.`, legal].filter(Boolean).join(' · ');
+  } else if (v === 'total') {
+    out.mode = 'total';
+    out.precioLine = p.total;
+    out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
+    out.promo = false;
+    out.promoText = 'PRECIO TOTAL';
+  } else if (v === 'promo3x2') {
+    out.mode = 'promo3x2';
+    out.precioLine = p.total;
+    out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
+    out.promo = true;
+    out.promoText = '3×2 · 3 HORAS';
+  } else {
+    // cuota (default)
+    out.mode = 'cuota';
+    out.precioLine = `${p.cuota} × ${p.cuotas}`;
+    out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
+    out.promo = Boolean(p.off);
+    out.promoText = p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`;
+  }
+  return out;
+}
+
+// Llamar en la página del compositor
+export function aplicarPendiente(composer) {
+  const raw = sessionStorage.getItem(PENDING);
+  if (!raw) return;
+  sessionStorage.removeItem(PENDING);
+  composer.setConfig(JSON.parse(raw));
+}
+
+// Clave de hoy (YYYY-MM-DD local): la usan los avisos diarios y la grilla.
+const claveHoy = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const CSS = `
+:host{display:block;max-width:760px;margin:auto;padding:16px;color:#fafafa;font:14px "Segoe UI",system-ui,sans-serif;color-scheme:dark}
+h2{font:700 28px VertigoFLF,"Segoe UI",sans-serif;margin:0;flex:1;text-transform:capitalize}
+header,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select,input,textarea,.file{font:inherit;color:#fafafa;background:#121215;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:8px 12px;cursor:pointer}
+button{transition:transform .18s cubic-bezier(.2,.8,.2,1),background .18s,color .18s,border-color .18s}
+button:active{transform:scale(.96)}
+input[type=number]{width:80px}
+:focus-visible{outline:2px solid #ec4899}
+article{background:#0d0d0f;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px;margin-top:10px;display:grid;gap:8px}
+article.agenda{border-left:3px solid #ec4899}
+textarea{width:100%;box-sizing:border-box}
+.precio{color:#a3a3a3}.precio b{color:#ec4899;font-size:18px}
+.main{background:#fafafa;color:#090909;font-weight:700}
+.toggle-vista{display:flex;gap:4px;background:#121215;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:3px}
+.toggle-vista button{border:none;background:transparent;padding:6px 12px;border-radius:7px;color:#a3a3a3;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .18s,color .18s}
+.toggle-vista button.active{background:#ec4899;color:#fff;font-weight:700}
+.grid-mes{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.dow{text-align:center;font-size:11px;color:#737373;text-transform:uppercase;letter-spacing:.08em;padding:4px 0}
+.dia{position:relative;min-height:64px;background:#0d0d0f;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:6px;font-size:12px;color:#a3a3a3;transition:border-color .15s,background .15s,transform .15s cubic-bezier(.2,.8,.2,1)}
+.dia.vacia{background:transparent;border-color:transparent}
+.dia.hoy{border-color:#ec4899}
+.dia.tiene-evento{cursor:pointer;background:#121215;color:#fafafa}
+.dia.tiene-evento:hover{border-color:rgba(236,72,153,.5);transform:translateY(-2px)}
+.dia.tiene-evento:active{transform:scale(.96)}
+.dia .num{font-weight:700}
+.dia .puntos{position:absolute;bottom:6px;left:6px;right:6px;display:flex;gap:3px;flex-wrap:wrap;align-items:center}
+.punto{width:7px;height:7px;border-radius:50%;background:#ec4899}
+.punto.agenda{background:#5AA9FF}
+.punto.mas{width:auto;height:auto;border-radius:6px;background:transparent;font-size:10px;color:#ec4899;font-weight:700}
+.overlay{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity .25s ease;overflow:hidden}
+.overlay.visible{opacity:1}
+.overlay-panel{width:min(560px,100%);max-width:100%;min-width:0;margin:0 auto;max-height:82vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#0d0d0f;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;box-shadow:0 24px 80px rgba(0,0,0,.7)}
+.overlay-panel article{min-width:0;max-width:100%;box-sizing:border-box}
+.overlay-panel textarea,.overlay-panel input,.overlay-panel select{min-width:0;max-width:100%;box-sizing:border-box}
+.overlay-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.overlay-head strong{font-size:15px;text-transform:capitalize}
+@media (max-width:560px){.dia{min-height:48px;font-size:11px}.overlay-panel{width:100%;padding:10px}}
+.grid-mes{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px;transition:opacity .3s cubic-bezier(.2,.8,.2,1),transform .3s cubic-bezier(.2,.8,.2,1)}
+.grid-mes.salida{opacity:0;transform:translateX(-20px)}
+.grid-mes.entrada{opacity:1;transform:translateX(0)}
+.lista-vista{opacity:0;transform:translateX(20px);transition:opacity .3s cubic-bezier(.2,.8,.2,1),transform .3s cubic-bezier(.2,.8,.2,1)}
+.lista-vista.visible{opacity:1;transform:translateX(0)}`;
+
+const h = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+};
+
+class IgCalendar extends HTMLElement {
+  connectedCallback() {
+    if (this.shadowRoot) return;
+    this.attachShadow({ mode: 'open' });
+    const hoy = new Date();
+    this.year = Number(this.getAttribute('year')) || (hoy.getMonth() === 11 ? hoy.getFullYear() + 1 : hoy.getFullYear());
+    this.mes = 0;
+    this.vista = 'mes'; // 'mes' = vista general (grilla) · 'lista' = tarjetas
+    try { this.edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.edits = {}; }
+    this.render();
+    // Avisos del día (una vez por día): al conectar y cuando llegan los servicios
+    this._avisarHoy();
+    // Precios reales de la BD: re-renderiza cuando llegan
+    cargarServiciosDelBunker().then((estado) => {
+      this._estadoServicios = estado;
+      if (this.shadowRoot) this.render();
+      this._avisarHoy();
+    });
+    // Escuchar eventos guardados desde el composer (cross-tab)
+    window.addEventListener('ig-calendar:event-saved', (e) => {
+      this.render();
+    });
+    // También escuchar storage events para sync entre pestañas
+    window.addEventListener('storage', (e) => {
+      if (e.key === CUSTOM_EVENTS_KEY) this.render();
+    });
+  }
+
+  // Custom events management
+  getCustomEvents() {
+    try {
+      return JSON.parse(localStorage.getItem(CUSTOM_EVENTS_KEY)) || [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveCustomEvents(events) {
+    localStorage.setItem(CUSTOM_EVENTS_KEY, JSON.stringify(events));
+  }
+
+  addCustomEvent(event) {
+    const events = this.getCustomEvents();
+    events.push(event);
+    this.saveCustomEvents(events);
+    this.render();
+  }
+
+  removeCustomEvent(id) {
+    const events = this.getCustomEvents().filter((e) => e.id !== id);
+    this.saveCustomEvents(events);
+    this.render();
+  }
+
+  get posts() {
+    const generated = generar(this.year)
+      .map((p) => ({ ...p, ...this.edits[p.id] }));
+    const customEvents = this.getCustomEvents();
+    return [...generated, ...customEvents].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  }
+
+  set_(id, patch) {
+    this.edits[id] = { ...this.edits[id], ...patch };
+    localStorage.setItem(KEY, JSON.stringify(this.edits));
+  }
+
+  abrir(post) {
+    // Para eventos personalizados, usar la plantilla guardada si existe
+    const config = post.plantillaGuardada ? { ...post.plantillaGuardada } : plantillaDe(post);
+    const ev = new CustomEvent('calendar:open', { detail: { post, config }, cancelable: true, bubbles: true, composed: true });
+    if (!this.dispatchEvent(ev)) return;
+    sessionStorage.setItem(PENDING, JSON.stringify(config));
+    location.href = this.getAttribute('composer-url') || '/historia';
+  }
+
+  exportar() {
+    const data = this.posts.map((p) => ({ ...p, plantilla: plantillaDe(p) }));
+    const a = h('a', {
+      href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })),
+      download: `calendario-${this.year}.json`,
+    });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // Descargar plantilla de un evento específico
+  descargarPlantilla(post) {
+    const config = plantillaDe(post);
+    const data = {
+      post: { ...post, plantilla: config },
+      config,
+      exportedAt: new Date().toISOString(),
+    };
+    const a = h('a', {
+      href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })),
+      download: `plantilla-${post.id.replace(/[:.]/g, '-')}.json`,
+    });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // Guardar configuración actual del composer como evento personalizado
+  guardarComoEvento(config, fecha, titulo) {
+    const scheduled_at = `${fecha}T18:00:00-03:00`;
+    const id = `custom-${fecha}-${titulo.replace(/\s+/g, '-').toLowerCase()}-${Date.now()}`;
+    const event = {
+      id,
+      scheduled_at,
+      tipo: 'custom',
+      titulo,
+      caption: config.subline || '',
+      servicio: config.servicioId || '',
+      off: 0,
+      estado: 'borrador',
+      media_url: config.image || '',
+      ig_media_id: null,
+      // Guardar la plantilla completa para poder recuperarla
+      plantillaGuardada: config,
+    };
+    this.addCustomEvent(event);
+    return event;
+  }
+
+  // Botón "Activar avisos": pide permiso de notificaciones y confirma con un aviso de prueba.
+  async activarAvisos() {
+    if (typeof Notification === 'undefined') {
+      this._avisoAvisos = 'Tu navegador no soporta avisos del calendario.';
+      this.render();
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      this._avisoAvisos = 'Avisos activados ✓';
+      this._notificarPrueba();
+    } else if (Notification.permission === 'default') {
+      const permiso = await new Promise((resolve) => {
+        const r = Notification.requestPermission((p) => resolve(p));
+        if (r && typeof r.then === 'function') r.then(resolve);
+      });
+      if (permiso === 'granted') {
+        this._avisoAvisos = 'Avisos activados ✓';
+        this._notificarPrueba();
+      } else {
+        this._avisoAvisos = 'Bloqueaste los avisos del calendario. Revisá la configuración de notificaciones de este sitio.';
+      }
+    } else {
+      this._avisoAvisos = 'Los avisos están bloqueados en el navegador. Revisá la configuración de notificaciones de este sitio.';
+    }
+    this.render();
+  }
+
+  _notificarPrueba() {
+    const n = new Notification('El Búnker Tools', { body: 'Avisos activados. Hoy verás lo que toca publicar.', icon: undefined });
+    n.onclick = () => { window.focus(); n.close(); };
+  }
+
+  // "Hoy tenés que publicar": un aviso por día (si hay eventos) + evento para el PWA.
+  _avisarHoy() {
+    try {
+      const key = claveHoy();
+      const flag = `ig-calendar:notified:${key}`;
+      if (localStorage.getItem(flag)) return;
+      const eventos = this.posts.filter((p) => p.scheduled_at.startsWith(key));
+      if (!eventos.length) return;
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const lineas = eventos.slice(0, 2).map((p) => {
+        const t = plantillaDe(p);
+        return t.precio ? `${p.titulo} · ${t.headline} — ${t.precio.cuotas} cuotas de ${t.precio.cuota}` : p.titulo;
+      });
+      const body = lineas.join('\n');
+      localStorage.setItem(flag, '1');
+      const n = new Notification('Hoy tenés que publicar', { body });
+      n.onclick = () => { window.focus(); n.close(); };
+      // El service worker del PWA puede mostrarla también (misma bandera: una vez por día)
+      window.dispatchEvent(new CustomEvent('bunker:notify-today', { detail: { title: 'Hoy tenés que publicar', body, url: '/calendario' } }));
+    } catch {
+      // Sin localStorage o sin soporte de notificaciones: no avisamos
+    }
+  }
+
+  card(p) {
+    const isCustom = p.tipo === 'custom';
+    const cambiar = (patch) => { this.set_(p.id, patch); this.render(); };
+    const precio = precioDe(p);
+    const select = h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
+      h('option', { value: '', textContent: 'Sin precio' }),
+      ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre })));
+    select.value = p.servicio;
+    const variante = h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
+      ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent })));
+    variante.value = p.variante || 'cuota';
+    const numero = (campo, texto) => h('label', {}, `${texto} `, h('input', { type: 'number', min: 0, value: p[campo] || 0,
+      onchange: (e) => cambiar({ [campo]: Number(e.target.value) || 0 }) }));
+    const vista = plantillaDe(p);
+    
+    const actions = [
+      h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(p) }),
+      h('button', { textContent: '⬇ Plantilla', onclick: () => this.descargarPlantilla(p) }),
+    ];
+    
+    if (isCustom) {
+      actions.push(h('button', { 
+        textContent: '🗑 Eliminar', 
+        style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
+        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(p.id); }
+      }));
+    }
+    
+    return h('article', { className: p.tipo },
+      h('strong', { textContent: p.titulo }),
+      h('div', { className: 'row' },
+        h('input', { type: 'datetime-local', ariaLabel: 'Fecha', value: p.scheduled_at.slice(0, 16),
+          onchange: (e) => e.target.value && cambiar({ scheduled_at: `${e.target.value}:00-03:00` }) }),
+        select,
+        h('input', { type: 'number', min: 0, max: 90, value: p.off, ariaLabel: '% de descuento',
+          onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
+        h('span', { textContent: '% off' })),
+      h('textarea', { rows: 2, value: p.caption, ariaLabel: 'Texto', onchange: (e) => this.set_(p.id, { caption: e.target.value }) }),
+      h('div', { className: 'row' }, variante,
+        isCustom && p.plantillaGuardada ? h('span', { className: 'precio', style: 'font-size:11px;color:#5AA9FF', textContent: '💾 Plantilla guardada' }) : ''),
+      precio ? h('div', { className: 'precio' }, h('b', { textContent: vista.headline }), h('div', { textContent: vista.subline })) : '',
+      h('div', { className: 'row' }, numero('consultas', 'Consultas'), numero('ventas', 'Ventas')),
+      h('div', { className: 'row' }, ...actions));
+  }
+
+  render() {
+    const mm = `${this.year}-${String(this.mes + 1).padStart(2, '0')}`;
+    const nombre = new Date(this.year, this.mes, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+    const mover = (n) => { this.mes = (this.mes + n + 12) % 12; this.render(); };
+    const resumen = Object.entries(VARIANTES).map(([k, nombreV]) => {
+      const de = this.posts.filter((p) => p.servicio && (p.variante || 'cuota') === k);
+      const total = (c) => de.reduce((t, p) => t + (p[c] || 0), 0);
+      return `${nombreV}: ${total('consultas')} consultas, ${total('ventas')} ventas`;
+    }).join(' | ');
+    const aviso = this._estadoServicios === 'empty-db'
+      ? h('p', { style: 'margin:10px 0;padding:10px 14px;border:1px solid #f87171;border-radius:10px;color:#f87171;font-size:13px', textContent: '⚠ La base de datos está conectada pero bunker.service_catalog no tiene filas visibles (RLS o catálogo vacío). Se muestran precios locales de services.config.js como placeholder. Revisá la política RLS del rol bunker_app.' })
+      : this._estadoServicios === 'config'
+        ? h('p', { style: 'margin:10px 0;padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#a3a3a3;font-size:13px', textContent: 'ℹ Sin conexión a la base de datos: precios locales de services.config.js (placeholder).' })
+        : '';
+    const toggle = h('div', { className: 'toggle-vista', role: 'group', ariaLabel: 'Vista del calendario' },
+      h('button', { textContent: 'Mes', className: this.vista === 'mes' ? 'active' : '', onclick: () => { this.vista = 'mes'; this.render(); } }),
+      h('button', { textContent: 'Lista', className: this.vista === 'lista' ? 'active' : '', onclick: () => { this.vista = 'lista'; this.render(); } }));
+    // Preservar el overlay abierto (morph) entre re-renders
+    const overlayPrevio = this.shadowRoot.querySelector('.overlay');
+    const contenido = this.vista === 'mes'
+      ? [this._gridMes(mm)]
+      : this.posts.filter((p) => p.scheduled_at.startsWith(mm)).map((p) => this.card(p));
+    this.shadowRoot.replaceChildren(
+      h('style', { textContent: CSS }),
+      h('header', {},
+        h('button', { textContent: '‹', ariaLabel: 'Mes anterior', onclick: () => mover(-1) }),
+        h('h2', { textContent: nombre }),
+        h('button', { textContent: '›', ariaLabel: 'Mes siguiente', onclick: () => mover(1) }),
+        toggle,
+        h('button', { textContent: 'Exportar JSON', onclick: () => this.exportar() }),
+        h('button', { textContent: 'Activar avisos', onclick: () => this.activarAvisos() })),
+      aviso,
+      this._avisoAvisos ? h('p', { className: 'precio', style: 'font-size:13px;margin:0 0 6px', textContent: this._avisoAvisos }) : '',
+      h('p', { className: 'precio', textContent: resumen }),
+      ...contenido);
+    if (overlayPrevio) this.shadowRoot.appendChild(overlayPrevio);
+  }
+
+  // Vista general: grilla del mes con marcadores de eventos
+  _gridMes(mm) {
+    const [y, m] = mm.split('-').map(Number);
+    const startDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // lunes = 0
+    const dias = new Date(y, m, 0).getDate();
+    const now = new Date();
+    const hoyKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const porDia = new Map();
+    for (const p of this.posts) {
+      const k = p.scheduled_at.slice(0, 10);
+      if (!porDia.has(k)) porDia.set(k, []);
+      porDia.get(k).push(p);
+    }
+    const nodes = [];
+    for (const d of ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']) {
+      nodes.push(h('div', { className: 'dow', textContent: d }));
+    }
+    for (let i = 0; i < startDow; i++) nodes.push(h('div', { className: 'dia vacia' }));
+    for (let d = 1; d <= dias; d++) {
+      const key = `${mm}-${String(d).padStart(2, '0')}`;
+      const evs = porDia.get(key) || [];
+      const cell = h('div', {
+        className: `dia${evs.length ? ' tiene-evento' : ''}${key === hoyKey ? ' hoy' : ''}`,
+        title: evs.length ? evs.map((e) => e.titulo).join(' · ') : '',
+      }, h('span', { className: 'num', textContent: String(d) }));
+      cell.dataset.dia = key; // dataset es de solo lectura: se asigna propiedad por propiedad
+      if (evs.length) {
+        const puntos = h('div', { className: 'puntos' });
+        for (const ev of evs.slice(0, 4)) {
+          puntos.appendChild(h('span', { className: `punto${ev.tipo === 'agenda' ? ' agenda' : ''}` }));
+        }
+        if (evs.length > 4) puntos.appendChild(h('span', { className: 'punto mas', textContent: `+${evs.length - 4}` }));
+        cell.appendChild(puntos);
+      }
+      // Permitir click en cualquier día (con o sin eventos)
+      cell.addEventListener('click', () => this._abrirDia(key, cell));
+      nodes.push(cell);
+    }
+    return h('div', { className: 'grid-mes' }, ...nodes);
+  }
+
+  // Morph (FLIP): la celda del día se transforma en la tarjeta del evento,
+  // con la misma suavidad del hamburguesa → X.
+  _abrirDia(dayKey, cell) {
+    const eventos = this.posts.filter((p) => p.scheduled_at.startsWith(dayKey));
+    const [y, m, d] = dayKey.split('-');
+    const fecha = new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const overlay = h('div', { className: 'overlay' });
+    const panel = h('div', { className: 'overlay-panel' },
+      h('div', { className: 'overlay-head' },
+        h('strong', { textContent: fecha }),
+        h('button', { textContent: '✕ Cerrar', onclick: () => cerrar() })));
+    
+    if (eventos.length) {
+      for (const ev of eventos) panel.appendChild(this.card(ev));
+    } else {
+      // Día sin eventos: mostrar formulario para crear uno nuevo
+      panel.appendChild(this._formNuevoEvento(dayKey));
+    }
+    
+    overlay.appendChild(panel);
+    this.shadowRoot.appendChild(overlay);
+
+    let closed = false;
+    const flip = (el, destino) => {
+      const first = destino.getBoundingClientRect();
+      const last = el.getBoundingClientRect();
+      const dx = (first.left + first.width / 2) - (last.left + last.width / 2);
+      const dy = (first.top + first.height / 2) - (last.top + last.height / 2);
+      const sx = Math.max(first.width / last.width, 0.04);
+      const sy = Math.max(first.height / last.height, 0.04);
+      return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+    };
+    const cerrar = () => {
+      if (closed) return;
+      closed = true;
+      window.removeEventListener('keydown', onKey);
+      const cellNow = this.shadowRoot.querySelector(`[data-dia="${dayKey}"]`);
+      if (cellNow) {
+        panel.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1), opacity .28s ease';
+        panel.style.transform = flip(panel, cellNow);
+        panel.style.opacity = '0';
+      }
+      overlay.classList.remove('visible');
+      const done = () => overlay.remove();
+      panel.addEventListener('transitionend', done, { once: true });
+      setTimeout(done, 420);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') cerrar(); };
+    window.addEventListener('keydown', onKey);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) cerrar(); });
+
+    requestAnimationFrame(() => {
+      overlay.classList.add('visible');
+      if (cell && cell.isConnected) {
+        panel.style.transformOrigin = 'center center';
+        panel.style.transform = flip(panel, cell);
+        panel.style.opacity = '0.3';
+        void panel.offsetWidth; // reflow: fija el estado inicial del morph
+        panel.style.transition = 'transform .32s cubic-bezier(.2,.8,.2,1), opacity .26s ease';
+        panel.style.transform = 'translate(0px, 0px) scale(1, 1)';
+        panel.style.opacity = '1';
+      }
+    });
+  }
+
+  _formNuevoEvento(dayKey) {
+    const article = h('article', { className: 'custom' });
+    const tituloInput = h('input', { type: 'text', placeholder: 'Título del evento (ej: Subir beat)', style: 'width:100%' });
+    const captionInput = h('textarea', { rows: 2, placeholder: 'Texto / caption para la historia', style: 'width:100%' });
+    const servicioSelect = h('select', { style: 'width:100%' },
+      h('option', { value: '', textContent: 'Sin servicio / precio' }),
+      ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre })));
+    const tipoSelect = h('select', { style: 'width:100%' },
+      h('option', { value: 'custom', textContent: 'Evento personalizado' }),
+      h('option', { value: 'fecha', textContent: 'Fecha conmemorativa' }),
+      h('option', { value: 'agenda', textContent: 'Agenda abierta' }));
+    
+    const crear = () => {
+      const titulo = tituloInput.value.trim();
+      if (!titulo) { alert('Poné un título'); return; }
+      const scheduled_at = `${dayKey}T18:00:00-03:00`;
+      const id = `custom-${dayKey}-${titulo.replace(/\s+/g, '-').toLowerCase()}-${Date.now()}`;
+      const event = {
+        id,
+        scheduled_at,
+        tipo: tipoSelect.value,
+        titulo,
+        caption: captionInput.value.trim(),
+        servicio: servicioSelect.value,
+        off: 0,
+        estado: 'borrador',
+        media_url: '',
+        ig_media_id: null,
+      };
+      this.addCustomEvent(event);
+      cerrarOverlay();
+    };
+    
+    const btnCrear = h('button', { className: 'main', textContent: '➕ Crear evento', onclick: crear });
+    const btnAbrirComposer = h('button', { textContent: '🎨 Armar en Composer', onclick: () => {
+      // Abrir composer con fecha preseleccionada
+      sessionStorage.setItem('ig-calendar:prefill-date', dayKey);
+      location.href = this.getAttribute('composer-url') || '/historia';
+    }});
+    
+    article.append(
+      h('label', {}, 'Título ', tituloInput),
+      h('label', {}, 'Caption ', captionInput),
+      h('label', {}, 'Servicio ', servicioSelect),
+      h('label', {}, 'Tipo ', tipoSelect),
+      h('div', { className: 'row' }, btnCrear, btnAbrirComposer)
+    );
+    
+    const overlay = this.shadowRoot.querySelector('.overlay');
+    const cerrarOverlay = () => {
+      if (overlay) {
+        overlay.classList.remove('visible');
+        setTimeout(() => overlay.remove(), 280);
+      }
+    };
+    
+    return article;
+  }
+}
+
+customElements.define('ig-calendar', IgCalendar);
