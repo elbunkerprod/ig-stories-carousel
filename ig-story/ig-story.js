@@ -4,6 +4,16 @@ import { SERVICIOS, formatearPrecio } from './services.config.js';
 // Servicios activos: config local por defecto; la BD (bunker.service_catalog) gana si responde.
 const DESCUENTO_CONTADO = 0.10; // % de descuento sobre el precio real pagando contado
 const CUOTAS_SIN_INTERES = 3;
+const BEATS_CATALOG_URL = 'https://www.elbunker.com.ar/beats';
+const SERVICE_IMAGES = {
+  'mezcla-y-master-grabacion': new URL('./servicios/mezcla-y-master-grabacion.jpg', import.meta.url).href,
+  'beat-personalizado': new URL('./servicios/beat-personalizado.jpg', import.meta.url).href,
+  'video-one-shot-4k': new URL('./servicios/video-one-shot-4k.jpg', import.meta.url).href,
+  'horas-de-grabacion': new URL('./servicios/horas-de-grabacion.jpg', import.meta.url).href,
+  'creacion-de-portada': new URL('./servicios/creacion-de-portada.jpg', import.meta.url).href,
+  'clases-de-produccion-musical': new URL('./servicios/clases-de-produccion-musical.jpg', import.meta.url).href,
+  'pack-completo': new URL('./servicios/pack-completo.jpg', import.meta.url).href,
+};
 let SERVICIOS_ACTIVOS = SERVICIOS;
 async function _cargarServiciosBD() {
   try {
@@ -11,20 +21,36 @@ async function _cargarServiciosBD() {
     const data = await r.json();
     if (data.source === 'db' && Array.isArray(data.services) && data.services.length) {
       SERVICIOS_ACTIVOS = data.services.map((s) => {
-        const precio = Math.round(Number(s.precio) || 0);
+        const cfgSrv = SERVICIOS.find((x) => x.id === s.id);
+        const precioBase = Math.round(Number(s.precio) || 0);
+        // Servicios con precio por hora (horas de grabación): la referencia es el mínimo de horas.
+        const precio = cfgSrv?.precioPorHora ? precioBase * (cfgSrv.horasMinimas || 2) : precioBase;
         const cuotas = CUOTAS_SIN_INTERES;
         const totalCuotas = precio; // 3 cuotas sin interes: el total es el precio real de la BD
         const cuota = Math.round(totalCuotas / cuotas);
         const contado = Math.round(precio * (1 - DESCUENTO_CONTADO));
+        const promo3x2 = cfgSrv?.precioPorHora
+          ? { horas: 3, precio: precioBase * 2, precioSinPromo: precioBase * 3, ahorro: precioBase, ahorroPct: Math.round((precioBase / (precioBase * 3)) * 1000) / 10 }
+          : cfgSrv?.promo3x2;
         // El desglose del pack (y cualquier extra de marketing) vive en la config local
-        const cfgSrv = SERVICIOS.find((x) => x.id === s.id);
         return {
           id: s.id, nombre: s.nombre, icon: '🎛️',
           descripcion: (s.inclusions || []).slice(0, 4).join(' · '),
           precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
           caracteristicas: (Array.isArray(s.caracteristicas) && s.caracteristicas.length ? s.caracteristicas : (s.inclusions || [])).slice(0, 5),
           ...(cfgSrv?.desglose ? { desglose: cfgSrv.desglose, ahorroVsIndividual: cfgSrv.ahorroVsIndividual, ahorroVsIndividualPct: cfgSrv.ahorroVsIndividualPct } : {}),
-          template: { headline: s.nombre, subline: (s.inclusions || [])[0] || '', cta: 'Quiero más info', promoText: `${cuotas} cuotas sin interés`, template: 'servicio-precio', theme: 'dark' },
+          ...(cfgSrv?.beatsCatalog ? { beatsCatalog: true } : {}),
+          ...(cfgSrv?.precioPorHora ? { precioPorHora: true, horasMinimas: cfgSrv.horasMinimas || 2 } : {}),
+          ...(promo3x2 ? { promo3x2 } : {}),
+          template: {
+            ...(cfgSrv?.template || {}),
+            headline: s.nombre,
+            subline: cfgSrv?.template?.subline || (s.inclusions || [])[0] || '',
+            cta: cfgSrv?.template?.cta || 'Quiero más info',
+            promoText: `${cuotas} cuotas sin interés`,
+            template: 'servicio-precio',
+            theme: 'dark',
+          },
         };
       });
       return true;
@@ -60,7 +86,9 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
   if (!p) return null;
   const s = SERVICIOS_ACTIVOS.find((x) => x.id === servicioId);
   const moneda = s?.precios?.moneda || 'ARS';
-  const legal = `Contado ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
+  const f = (v) => formatearPrecio(v, moneda);
+  const mode = variante === 'total' ? 'total' : variante === 'promo3x2' ? 'promo3x2' : variante;
+  const legal = `Efectivo ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
   // Jerarquía: el servicio es el titular; el precio va abajo en menor tamaño; el detalle legal en chico.
   // Pack: el desglose itemizado reemplaza las features (es el argumento de venta del pack).
   const totalIndividual = Array.isArray(s?.desglose) ? s.desglose.reduce((t, d) => t + (d.precio || 0), 0) : 0;
@@ -71,7 +99,11 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
   const features = Array.isArray(s?.desglose)
     ? s.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio, moneda)}`)
     : (Array.isArray(s?.caracteristicas) ? s.caracteristicas : (s?.inclusions || [])).slice(0, 4);
-  const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', headline: p.nombre, precioLine: '', eyebrow: '', bonoIncluido: variante === 'bono', features };
+  const out = {
+    cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`,
+    template: 'servicio-precio', mode, headline: p.nombre, precioLine: '', eyebrow: '',
+    bonoIncluido: variante === 'bono', features, beatsCatalog: Boolean(s?.beatsCatalog),
+  };
   const ahorroPct = p._num.total ? Math.round((p._num.ahorro / p._num.total) * 100) : 0;
   out.precio = {
     cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado, antes: p.antes,
@@ -81,12 +113,41 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
     ahorroIndividualPct: totalIndividual ? (s?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
   };
   out.keyword = s?.template?.keyword || s?.keyword || (servicioId === 'pack-completo' ? 'PACK' : 'INFO');
-  if (variante === 'contado') {
+  if (mode === 'promo3x2') {
+    const promo = s?.promo3x2 || { horas: 3, precio: 45000, precioSinPromo: 67500, ahorro: 22500, ahorroPct: 33.3 };
+    const k = 1 - (Math.min(90, Math.max(0, off)) / 100);
+    const finalNum = Math.round(promo.precio * k);
+    const sinPromo = promo.precioSinPromo;
+    const ahorroNum = Math.max(0, sinPromo - finalNum);
+    const pct = sinPromo ? Math.round((ahorroNum / sinPromo) * 1000) / 10 : 0;
+    const cuotaNum = Math.round(finalNum / 3);
+    out.promo = true;
+    out.promoText = '3×2 · 3 HORAS';
+    out.precioLine = f(finalNum);
+    out.precio = {
+      ...out.precio,
+      cuota: f(cuotaNum), cuotas: 3, totalCuotas: f(finalNum), contado: f(finalNum),
+      antes: f(sinPromo), ahorro: f(ahorroNum), ahorroPct: pct, cft: 0,
+      porSeparado: '', ahorroIndividual: '', ahorroIndividualPct: 0,
+    };
+    out.subline = `Promo 3×2: ${promo.horas} horas por el precio de 2. ${legal}`;
+  } else if (mode === 'total') {
+    out.promo = false;
+    out.promoText = 'PRECIO TOTAL';
+    out.precioLine = p.total;
+    out.subline = packLine + legal;
+  } else if (mode === 'contado') {
+    out.promo = off > 0;
     out.promoText = off > 0 ? `${off}% OFF` : 'PAGO AL CONTADO';
     out.precioLine = p.contado;
     out.subline = packLine + (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`;
-  } else if (variante === 'cuota') { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + legal; }
-  else { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + `Bono incluido. ${legal}`; }
+  } else if (mode === 'cuota') {
+    out.precioLine = `${p.cuota} × ${p.cuotas}`;
+    out.subline = packLine + legal;
+  } else {
+    out.precioLine = `${p.cuota} × ${p.cuotas}`;
+    out.subline = packLine + `Bono incluido. ${legal}`;
+  }
   return { out, p };
 }
 
@@ -291,8 +352,12 @@ export class IgStoryComposer extends HTMLElement {
       guides: false,
       features: [],
       ctaUrl: '',
+      mode: 'cuota',
+      useServiceImage: true,
+      beatsCatalog: false,
     };
-    this._assets = { image: null };
+    this._assets = { image: null, beats: [] };
+    this._beatsPromise = null;
     this._grain = null;
     this._timer = null;
     this._build();
@@ -308,6 +373,7 @@ export class IgStoryComposer extends HTMLElement {
     this._loadBrandFont();
     if (this.state.image) this._loadImage(this.state.image);
     else this._render();
+    if (this.state.beatsCatalog) this._loadBeats();
   }
 
   async _loadBrandFont() {
@@ -342,6 +408,7 @@ export class IgStoryComposer extends HTMLElement {
     this._syncInputs();
     if ('image' in patch) this._loadImage(this.state.image);
     else this._render();
+    if (this.state.beatsCatalog) this._loadBeats();
     this._emit();
   }
   async exportImage(format = 'png') {
@@ -383,8 +450,10 @@ export class IgStoryComposer extends HTMLElement {
         <label class="f">Servicio<select data-role="service-select"><option value="">Elegí un servicio</option></select></label>
         <div class="row" data-role="variant-row">
           <button class="btn" type="button" data-variant="cuota">3 cuotas</button>
-          <button class="btn" type="button" data-variant="contado">Contado</button>
+          <button class="btn" type="button" data-variant="contado">Efectivo</button>
           <button class="btn" type="button" data-variant="bono">Bono</button>
+          <button class="btn" type="button" data-variant="total">Total</button>
+          <button class="btn" type="button" data-variant="promo3x2" hidden>Promo 3×2</button>
         </div>
         <label class="f">Descuento %<input type="number" min="0" max="90" value="0" data-role="off-input"></label>
         <p class="hint" data-role="price-preview" style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.45">Elegí un servicio: el servicio es el protagonista; el precio va abajo en menor tamaño y el detalle en chico.</p>
@@ -406,15 +475,18 @@ export class IgStoryComposer extends HTMLElement {
       <label class="f">Web<input type="text" data-key="web" placeholder="www.tusitio.com.ar"></label>
       <div class="row"><label class="f"><input type="checkbox" data-key="promo"> Cartelito promo al lado del título</label></div>
       <label class="f">Texto del cartelito<input type="text" data-key="promoText" placeholder="3x2"></label>
+      <div class="row"><label class="f"><input type="checkbox" data-key="beatsCatalog"> Mostrar catálogo "Ver beats en www.elbunker.com.ar" con miniaturas</label></div>
       <div class="row"><label class="f"><input type="checkbox" data-key="linkArrow"> Flecha saliendo del botón</label></div>
     </div></details>
 
     <details class="card" open><summary>Imagen de fondo</summary><div class="card-body">
       <div class="row wraprow">
+        <button class="btn sm" data-action="service-image">Imagen del servicio</button>
         <button class="btn sm" data-action="pick-image">Subir imagen</button>
         <button class="btn sm" data-action="paste-image-url">Pegar URL</button>
         <button class="btn sm" data-action="clear-image">Quitar</button>
       </div>
+      <div class="row"><label class="f"><input type="checkbox" data-key="useServiceImage"> Usar la imagen del servicio al elegirlo</label></div>
       <label class="f">O pegá una URL<input type="text" id="imageUrl" placeholder="https://..."></label>
       <div class="row"><button class="btn sm" data-action="load-image-url">Usar URL</button></div>
       <label class="f">Oscurecimiento <span id="overlayVal"></span><input type="range" data-key="overlay" min="0" max="100"></label>
@@ -538,26 +610,99 @@ export class IgStoryComposer extends HTMLElement {
     _cargarServiciosBD().then((ok) => { if (ok) fillOptions(); });
     const offInput = root.querySelector('[data-role="off-input"]');
     const preview = root.querySelector('[data-role="price-preview"]');
+    const promoBtn = root.querySelector('[data-variant="promo3x2"]');
     const markVariant = (v) => root.querySelectorAll('[data-variant]').forEach(b => {
       const active = b.getAttribute('data-variant') === v;
       b.classList.toggle('primary', active);
       b.style.opacity = active ? '1' : '.72';
     });
-    const applyOffer = (variant) => {
+    const activeVariant = () => root.querySelector('[data-variant].primary')?.getAttribute('data-variant') || 'cuota';
+    const syncServiceUI = (serviceId) => {
+      const svc = SERVICIOS_ACTIVOS.find((x) => x.id === serviceId);
+      if (promoBtn) promoBtn.hidden = serviceId !== 'horas-de-grabacion';
+      return svc;
+    };
+    const applyOffer = (variant, serviceChanged = false) => {
       const serviceId = serviceSel?.value || '';
       const off = Number(offInput?.value || 0);
       if (!serviceId) { if (preview) preview.textContent = 'Elegí un servicio primero.'; return; }
       const r = _plantillaOferta(serviceId, variant, off);
       if (!r) return;
       const { out, p } = r;
-      if (preview) preview.textContent = `${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · Contado ${p.contado} · Ahorrás ${p.ahorro} · CFTEA ${p.cft}%`;
+      const svc = SERVICIOS_ACTIVOS.find((x) => x.id === serviceId);
+      const extra = {};
+      if (serviceChanged) {
+        if (this.state.useServiceImage !== false && SERVICE_IMAGES[serviceId]) {
+          extra.image = SERVICE_IMAGES[serviceId];
+          extra.focusX = 50; extra.focusY = 50; extra.imageZoom = 100;
+        }
+        extra.beatsCatalog = Boolean(svc?.beatsCatalog);
+      }
+      if (serviceId === 'horas-de-grabacion' && variant === 'promo3x2') {
+        preview.textContent = `Promo 3×2: 3 horas por ${out.precio.contado} · 3 cuotas de ${out.precio.cuota} · Precio normal 3 horas ${out.precio.antes} · Ahorrás ${out.precio.ahorro} (${out.precio.ahorroPct}%)`;
+      } else if (variant === 'total') {
+        preview.textContent = `Precio total ${out.precio.totalCuotas} · 3 cuotas sin interés de ${out.precio.cuota} · CFTEA ${out.precio.cft}%`;
+      } else {
+        preview.textContent = `${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · Efectivo ${p.contado} · Ahorrás ${p.ahorro} · CFTEA ${p.cft}%`;
+      }
       markVariant(variant);
-      this.setConfig(out);
+      this.setConfig({ ...out, ...extra });
     };
-    serviceSel.addEventListener('change', () => applyOffer(root.querySelector('[data-variant].primary')?.getAttribute('data-variant') || 'cuota'));
-    offInput?.addEventListener('input', () => { if (serviceSel?.value) applyOffer(root.querySelector('[data-variant].primary')?.getAttribute('data-variant') || 'cuota'); });
-    root.querySelectorAll('[data-variant]').forEach(btn => btn.addEventListener('click', () => applyOffer(btn.getAttribute('data-variant') || 'cuota')));
-    markVariant('cuota');
+    serviceSel.addEventListener('change', () => {
+      const serviceId = serviceSel.value;
+      syncServiceUI(serviceId);
+      const active = activeVariant();
+      let variant = active;
+      if (serviceId === 'horas-de-grabacion') {
+        if (active !== 'total') variant = 'promo3x2';
+      } else if (active === 'promo3x2') {
+        variant = 'cuota';
+      }
+      applyOffer(variant, true);
+    });
+    offInput?.addEventListener('input', () => {
+      if (!serviceSel?.value) return;
+      const active = activeVariant();
+      if (active === 'promo3x2' && serviceSel.value !== 'horas-de-grabacion') return;
+      applyOffer(active);
+    });
+    root.querySelectorAll('[data-variant]').forEach(btn => btn.addEventListener('click', () => {
+      const v = btn.getAttribute('data-variant') || 'cuota';
+      if (v === 'promo3x2' && serviceSel?.value !== 'horas-de-grabacion') return;
+      applyOffer(v);
+    }));
+    syncServiceUI(serviceSel?.value || '');
+    markVariant(this.state.mode || 'cuota');
+  }
+
+  _serviceImageForCurrent() {
+    const sel = this.shadowRoot.querySelector('[data-role="service-select"]');
+    return SERVICE_IMAGES[sel?.value || ''] || '';
+  }
+
+  async _loadBeats() {
+    if (this._beatsPromise || this._assets.beats?.length) return this._beatsPromise;
+    this._beatsPromise = (async () => {
+      try {
+        const r = await fetch('/api/beats', { cache: 'no-store' });
+        const data = await r.json();
+        const list = Array.isArray(data?.beats) ? data.beats.slice(0, 8) : [];
+        const loaded = await Promise.allSettled(list.map(async (b) => {
+          let src = b.coverUrl || '';
+          if (!src && b.coverPath) {
+            src = `/api/cover?src=${encodeURIComponent(b.coverPath)}&w=320&q=70`;
+          }
+          if (!src) return null;
+          const img = await loadImage(src);
+          return { img, title: b.title || '', slug: b.slug || '' };
+        }));
+        this._assets.beats = loaded.filter((x) => x.status === 'fulfilled' && x.value).map((x) => x.value);
+        this._render();
+      } catch {
+        this._assets.beats = [];
+      }
+    })();
+    return this._beatsPromise;
   }
 
   _onInput(e) {
@@ -572,6 +717,7 @@ export class IgStoryComposer extends HTMLElement {
     if (key === 'logoScale') this.refs.logoScaleVal.textContent = value + '%';
     if (key === 'guides') this.refs.guides.classList.toggle('on', !!value);
     if (key === 'ratio') this.refs.frame.style.aspectRatio = value === '4:5' ? '4 / 5' : '9 / 16';
+    if (key === 'beatsCatalog' && value) this._loadBeats();
     clearTimeout(this._timer);
     this._timer = setTimeout(() => { this._render(); this._emit(); }, 60);
   }
@@ -581,6 +727,11 @@ export class IgStoryComposer extends HTMLElement {
     if (!btn) return;
     const action = btn.dataset.action;
     if (action === 'pick-image') this.refs.imageFile.click();
+    if (action === 'service-image') {
+      const src = this._serviceImageForCurrent();
+      if (src) this.setConfig({ image: src, focusX: 50, focusY: 50, imageZoom: 100 });
+      else this._status('Elegí un servicio primero', 'err');
+    }
     if (action === 'load-image-url') this._loadImage(this.refs.imageUrl.value.trim());
     if (action === 'clear-image') this.setConfig({ image: '' });
     if (action === 'download') this.exportPNG();
@@ -590,7 +741,7 @@ export class IgStoryComposer extends HTMLElement {
       catch { this._status('No se pudo copiar (permisos del navegador)', 'err'); }
     }
     if (action === 'reset') {
-      this.setConfig({ ...DEFAULT_COPY, image: '', logoScale: 100, overlay: 62, focusX: 50, focusY: 50, imageZoom: 100, imageBW: false, grain: true, guides: false, features: [] });
+      this.setConfig({ ...DEFAULT_COPY, image: '', logoScale: 100, overlay: 62, focusX: 50, focusY: 50, imageZoom: 100, imageBW: false, grain: true, guides: false, features: [], mode: 'cuota', useServiceImage: true, beatsCatalog: false });
       this._status('Valores restaurados', 'ok');
     }
     if (action === 'paste-image-url') {
@@ -606,9 +757,9 @@ export class IgStoryComposer extends HTMLElement {
     const s = this.state;
     const ctx = this.refs.canvas.getContext('2d');
     const rect = this.refs.canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
     const h = s.ratio === '4:5' ? 1350 : 1920;
+    const x = (e.clientX - rect.left) / rect.width * W;
+    const y = (e.clientY - rect.top) / rect.height * h;
     const k = h / 1920;
     const S = v => v * k;
 
@@ -638,6 +789,15 @@ export class IgStoryComposer extends HTMLElement {
       const bx = W / 2 - bw / 2;
       if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) {
         window.open(effectiveCtaUrl, '_blank', 'noopener,noreferrer');
+      }
+    }
+    if (s.template === 'servicio-precio' && s.beatsCatalog && this._assets.beats?.length) {
+      const contentBottom = (safeBottom - S(64)) - S(58);
+      const catalogH = S(188);
+      const catalogY = contentBottom - catalogH;
+      if (x >= S(90) && x <= W - S(90) && y >= catalogY && y <= catalogY + catalogH) {
+        window.open(BEATS_CATALOG_URL, '_blank', 'noopener,noreferrer');
+        return;
       }
     }
     if (s.template === 'servicio-precio' && s.cta && effectiveCtaUrl) {
@@ -902,11 +1062,18 @@ export class IgStoryComposer extends HTMLElement {
 
     if (s.template === 'servicio-precio') {
       const P = s.precio || null;
-      const isContado = Boolean(P && P.contado && s.precioLine === P.contado);
+      const mode = s.mode || 'cuota';
+      const isTotal = mode === 'total';
+      const isPromo = mode === 'promo3x2';
+      const isContado = !isTotal && !isPromo && Boolean(P && P.contado && s.precioLine === P.contado);
       const padX = S(90);
       const maxW = W - padX * 2;
       const ctaY = safeBottom - S(64);
       const contentBottom = ctaY - S(58);
+      const showCatalog = Boolean(s.beatsCatalog && this._assets.beats?.length);
+      const catalogH = S(188);
+      const catalogY = contentBottom - catalogH;
+      const featuresBottom = showCatalog ? catalogY - S(26) : contentBottom;
 
       // --- Marca + sitio web ---
       this._drawBrand(ctx, padX, safeTop, S(330), S(110), 'left');
@@ -919,8 +1086,14 @@ export class IgStoryComposer extends HTMLElement {
 
       let cursorY = safeTop + S(156);
 
-      // --- Badge superior (caption / promo / pago al contado) ---
-      const badge = String(s.eyebrow || ((s.promo || isContado) && s.promoText ? s.promoText : '') || '').trim().toUpperCase();
+      // --- Badge superior (caption / promo / pago al contado / total) ---
+      let badge = s.eyebrow;
+      if (!badge) {
+        if (isTotal) badge = 'PRECIO TOTAL';
+        else if (isPromo) badge = s.promoText || 'PROMO 3×2 · 3 HORAS';
+        else if (s.promo || isContado) badge = s.promoText;
+      }
+      badge = String(badge || '').trim().toUpperCase();
       if (badge) {
         const bf = fitText(ctx, badge, maxW - S(52), 1, S(21), S(14), 700);
         ctx.font = `700 ${bf.size}px ${FONT}`;
@@ -971,7 +1144,7 @@ export class IgStoryComposer extends HTMLElement {
 
         const subTxt = P.ahorroIndividualPct
           ? `${P.ahorroIndividualPct}% OFF vs. por separado`
-          : `${P.ahorroPct || 0}% OFF vs. precio de lista`;
+          : `${P.ahorroPct || 0}% OFF ${isPromo ? 'vs. 3 horas sin promo' : 'vs. precio de lista'}`;
         const subF = fitText(ctx, subTxt, cardW - S(24), 1, S(17), S(11), 600);
         ctx.fillStyle = muted; ctx.font = `600 ${subF.size}px ${FONT}`;
         ctx.fillText(subF.lines[0] || '', cx + cardW / 2, cy + S(96));
@@ -981,7 +1154,8 @@ export class IgStoryComposer extends HTMLElement {
       if (P) {
         const hasSaveCard = Boolean(P.ahorroIndividual || P.ahorro);
         const cardW = S(310), cardH = S(132);
-        const mainMaxW = isContado && hasSaveCard ? maxW - cardW - S(32) : maxW;
+        const showSave = !isTotal && hasSaveCard;
+        const mainMaxW = (isContado || isPromo) && showSave ? maxW - cardW - S(32) : maxW;
         const main = s.precioLine || (P.cuota ? `${P.cuota} × ${P.cuotas}` : '');
         const priceY = cursorY;
 
@@ -992,12 +1166,8 @@ export class IgStoryComposer extends HTMLElement {
           ctx.fillText(mf.lines[0] || '', padX, priceY);
         }
 
-        let y = priceY + S(96);
-
-        if (!isContado) {
-          // Botón/píldora blanca brillante: "N cuotas sin interés" + (Total ...)
-          const pillTxt = `${P.cuotas || 3} cuotas sin interés`;
-          const pf = fitText(ctx, pillTxt, maxW * 0.62, 1, S(24), S(16), 700);
+        const drawIssuesPill = (label, totalSuffix) => {
+          const pf = fitText(ctx, label, maxW * 0.62, 1, S(24), S(16), 700);
           ctx.font = `700 ${pf.size}px ${FONT}`;
           const pillW = ctx.measureText(pf.lines[0] || '').width + S(44);
           const pillH = S(48);
@@ -1005,45 +1175,70 @@ export class IgStoryComposer extends HTMLElement {
           ctx.shadowColor = dark ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.25)';
           ctx.shadowBlur = S(18);
           ctx.fillStyle = accent;
-          roundRect(ctx, padX, y, pillW, pillH, pillH / 2); ctx.fill();
+          roundRect(ctx, padX, yPill, pillW, pillH, pillH / 2); ctx.fill();
           ctx.restore();
           ctx.fillStyle = inverse; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
           ctx.font = `700 ${pf.size}px ${FONT}`;
-          ctx.fillText(pf.lines[0] || '', padX + S(22), y + pillH / 2);
-          if (P.totalCuotas) {
+          ctx.fillText(pf.lines[0] || '', padX + S(22), yPill + pillH / 2);
+          if (totalSuffix) {
             ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
             ctx.font = `500 ${S(22)}px ${FONT}`;
-            ctx.fillText(`(Total ${P.totalCuotas})`, padX + pillW + S(16), y + pillH / 2);
+            ctx.fillText(totalSuffix, padX + pillW + S(16), yPill + pillH / 2);
           }
-          y += pillH + S(28);
+          return pillH;
+        };
 
-          // Fila contado + recuadro de ahorro alineado a la derecha
+        let y = priceY + S(96);
+        let yPill = y;
+        let legal = '';
+
+        if (isTotal) {
+          // Total sin más: precio total grande + 3 cuotas sin interés, sin contado ni ahorro.
+          const pillH = drawIssuesPill(`${P.cuotas || 3} cuotas sin interés de ${P.cuota}`, '');
+          yPill += pillH + S(22);
+          y = yPill;
+          legal = `Precio total ${P.totalCuotas} · CFTEA ${P.cft ?? 0}%`;
+        } else if (isPromo) {
+          // Promo 3×2 de horas: precio final + 3 cuotas sin interés + referencia sin promo y ahorro.
+          const pillH = drawIssuesPill(`${P.cuotas || 3} cuotas sin interés`, `(Total ${P.totalCuotas})`);
+          yPill += pillH + S(28);
+          const rowY = yPill;
+          const cardX = W - padX - cardW;
+          const leftMaxW = showSave ? cardX - padX - S(24) : maxW;
+          if (P.antes) drawStrike(`3 horas sin promo ${P.antes}`, padX, rowY + S(2), leftMaxW);
+          if (showSave) drawSaveCard(cardX, rowY - S(4), cardW, cardH);
+          y = Math.max(rowY + S(46), showSave ? rowY - S(4) + cardH + S(8) : rowY + S(50));
+          legal = 'Promo 3×2 · 3 horas por el precio de 2';
+        } else if (!isContado) {
+          // Cuota o bono: píldora "N cuotas sin interés" + Total, fila contado y ahorro alineado.
+          const pillH = drawIssuesPill(`${P.cuotas || 3} cuotas sin interés`, P.totalCuotas ? `(Total ${P.totalCuotas})` : '');
+          yPill += pillH + S(28);
+          const rowY = yPill;
           if (P.contado) {
-            const rowY = y;
             const cardX = W - padX - cardW;
-            const leftMaxW = hasSaveCard ? cardX - padX - S(28) : maxW;
-            const contText = `Contado ${P.contado}`;
+            const leftMaxW = showSave ? cardX - padX - S(28) : maxW;
+            const contText = `Efectivo ${P.contado}`;
             const cf = fitText(ctx, contText, leftMaxW, 1, S(38), S(24), 800);
             ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
             ctx.font = `800 ${cf.size}px ${FONT}`;
             ctx.fillText(cf.lines[0] || '', padX, rowY);
-
             const refTxt = P.porSeparado
               ? `Por separado ${P.porSeparado}`
               : `Precio de lista ${P.totalCuotas}`;
             drawStrike(refTxt, padX, rowY + S(50), leftMaxW);
-
-            if (hasSaveCard) drawSaveCard(cardX, rowY - S(4), cardW, cardH);
-            y = Math.max(rowY + S(50) + S(34), hasSaveCard ? rowY - S(4) + cardH + S(8) : rowY + S(76));
+            if (showSave) drawSaveCard(cardX, rowY - S(4), cardW, cardH);
+            y = Math.max(rowY + S(50) + S(34), showSave ? rowY - S(4) + cardH + S(8) : rowY + S(76));
           }
+          legal = `CFTEA ${P.cft ?? 0}% · ${P.cuotas} cuotas sin interés`;
         } else {
-          // Contado protagonista: recuadro de ahorro alineado al precio contado
+          // Contado protagonista: referencia tachada + recuadro de ahorro alineado al precio contado.
           const refTxt = P.porSeparado
             ? `Por separado ${P.porSeparado}`
             : `Precio de lista ${P.totalCuotas}`;
           drawStrike(refTxt, padX, y, mainMaxW);
-          if (hasSaveCard) drawSaveCard(W - padX - cardW, priceY - S(6), cardW, cardH);
+          if (showSave) drawSaveCard(W - padX - cardW, priceY - S(6), cardW, cardH);
           y += S(34);
+          legal = 'Precio final pagando al contado';
         }
 
         if (s.bonoIncluido) {
@@ -1053,9 +1248,6 @@ export class IgStoryComposer extends HTMLElement {
           y += S(38);
         }
 
-        const legal = isContado
-          ? 'Precio final pagando al contado'
-          : `CFTEA ${P.cft ?? 0}% · ${P.cuotas} cuotas sin interés`;
         ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         ctx.font = `500 ${S(18)}px ${FONT}`;
         ctx.fillText(legal, padX, y);
@@ -1074,14 +1266,14 @@ export class IgStoryComposer extends HTMLElement {
       cursorY += S(26);
 
       // --- Incluye ---
-      const features = (Array.isArray(s.features) ? s.features : []).map((f) => String(f || '').trim()).filter(Boolean).slice(0, 5);
-      if (features.length && cursorY < contentBottom - S(40)) {
+      const features = (Array.isArray(s.features) ? s.features : []).map((f) => String(f || '').trim()).filter(Boolean).slice(0, 4);
+      if (features.length && cursorY < featuresBottom - S(40)) {
         ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         ctx.font = `700 ${S(22)}px ${FONT}`;
         ctx.fillText('Incluye:', padX, cursorY);
         cursorY += S(34);
         features.forEach((f) => {
-          if (cursorY > contentBottom - S(24)) return;
+          if (cursorY > featuresBottom - S(24)) return;
           const fl = fitText(ctx, f, maxW - S(26), 1, S(20), S(13), 500);
           ctx.fillStyle = accent;
           ctx.beginPath(); ctx.arc(padX + S(7), cursorY + S(12), S(4.5), 0, Math.PI * 2); ctx.fill();
@@ -1089,6 +1281,43 @@ export class IgStoryComposer extends HTMLElement {
           ctx.font = `500 ${fl.size}px ${FONT}`;
           ctx.fillText(fl.lines[0] || '', padX + S(24), cursorY);
           cursorY += S(31);
+        });
+      }
+
+      // --- Catálogo de beats (no invasivo, dentro de la zona segura) ---
+      if (showCatalog) {
+        const beats = this._assets.beats.slice(0, 7);
+        const cX = padX, cY = catalogY, cW = maxW, cH = catalogH;
+        ctx.fillStyle = dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.055)';
+        roundRect(ctx, cX, cY, cW, cH, S(22)); ctx.fill();
+        ctx.strokeStyle = dark ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.12)';
+        ctx.lineWidth = Math.max(1, S(1.5));
+        roundRect(ctx, cX, cY, cW, cH, S(22)); ctx.stroke();
+
+        ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.font = `700 ${S(21)}px ${FONT}`;
+        ctx.fillText('Ver beats en www.elbunker.com.ar', cX + S(22), cY + S(17));
+        ctx.textAlign = 'right';
+        ctx.fillText('→', cX + cW - S(22), cY + S(17));
+
+        const n = beats.length;
+        const gap = S(10), thumb = S(114);
+        const totalW = n * thumb + Math.max(0, n - 1) * gap;
+        const startX = cX + (cW - totalW) / 2;
+        const rowY = cY + S(52);
+        beats.forEach((b, i) => {
+          const bx = startX + i * (thumb + gap);
+          ctx.save();
+          roundRect(ctx, bx, rowY, thumb, thumb, S(14)); ctx.clip();
+          const img = b.img;
+          const ir = img.width / img.height;
+          let sx = 0, sy = 0, sw = img.width, sh = img.height;
+          if (ir > 1) { sw = sh = img.height; sx = (img.width - sw) / 2; } else { sw = sh = img.width; sy = (img.height - sh) / 2; }
+          ctx.drawImage(img, sx, sy, sw, sh, bx, rowY, thumb, thumb);
+          ctx.restore();
+          ctx.strokeStyle = dark ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.14)';
+          ctx.lineWidth = Math.max(1, S(1.5));
+          roundRect(ctx, bx, rowY, thumb, thumb, S(14)); ctx.stroke();
         });
       }
 

@@ -24,11 +24,17 @@ export async function cargarServiciosDelBunker() {
     }
     if (data.source === 'db' && Array.isArray(data.services) && data.services.length) {
       SERVICIOS = data.services.map((s) => {
-        const precio = Math.round(Number(s.precio) || 0);
+        const cfgSrv = SERVICIOS_LOCAL.find((x) => x.id === s.id);
+        const precioBase = Math.round(Number(s.precio) || 0);
+        // Horas de grabación: la BD guarda el precio por hora; la referencia es el mínimo de horas.
+        const precio = cfgSrv?.precioPorHora ? precioBase * (cfgSrv.horasMinimas || 2) : precioBase;
         const cuotas = CUOTAS_SIN_INTERES;
         const totalCuotas = precio; // 3 cuotas sin interés: el total es el precio real de la BD
         const cuota = Math.round(totalCuotas / cuotas);
         const contado = Math.round(precio * (1 - DESCUENTO_CONTADO));
+        const promo3x2 = cfgSrv?.precioPorHora
+          ? { horas: 3, precio: precioBase * 2, precioSinPromo: precioBase * 3, ahorro: precioBase, ahorroPct: Math.round((precioBase / (precioBase * 3)) * 1000) / 10 }
+          : cfgSrv?.promo3x2;
         return {
           id: s.id,
           nombre: s.nombre,
@@ -38,13 +44,17 @@ export async function cargarServiciosDelBunker() {
           precios: { contado, cuotas, cuota, totalCuotas, ahorro: totalCuotas - contado, moneda: s.moneda || 'ARS' },
           caracteristicas: (Array.isArray(s.caracteristicas) && s.caracteristicas.length ? s.caracteristicas : (s.inclusions || [])).slice(0, 5),
           // El desglose del pack (y extras de marketing) vive en la config local
-          ...(SERVICIOS_LOCAL.find((x) => x.id === s.id)?.desglose
-            ? { desglose: SERVICIOS_LOCAL.find((x) => x.id === s.id).desglose, ahorroVsIndividual: SERVICIOS_LOCAL.find((x) => x.id === s.id).ahorroVsIndividual, ahorroVsIndividualPct: SERVICIOS_LOCAL.find((x) => x.id === s.id).ahorroVsIndividualPct }
+          ...(cfgSrv?.desglose
+            ? { desglose: cfgSrv.desglose, ahorroVsIndividual: cfgSrv.ahorroVsIndividual, ahorroVsIndividualPct: cfgSrv.ahorroVsIndividualPct }
             : {}),
+          ...(cfgSrv?.beatsCatalog ? { beatsCatalog: true } : {}),
+          ...(cfgSrv?.precioPorHora ? { precioPorHora: true, horasMinimas: cfgSrv.horasMinimas || 2 } : {}),
+          ...(promo3x2 ? { promo3x2 } : {}),
           template: {
+            ...(cfgSrv?.template || {}),
             headline: s.nombre,
-            subline: (s.inclusions || [])[0] || '',
-            cta: 'Quiero más info',
+            subline: cfgSrv?.template?.subline || (s.inclusions || [])[0] || '',
+            cta: cfgSrv?.template?.cta || 'Quiero más info',
             promoText: `${cuotas} cuotas sin interés`,
             template: 'servicio-precio',
             theme: 'dark',
@@ -129,6 +139,8 @@ export const VARIANTES = {
   cuota: 'A · Cuota protagonista',
   contado: 'B · Precio ancla',
   bono: 'C · Bono incluido',
+  total: 'D · Precio total (3 cuotas)',
+  promo3x2: 'E · Promo 3×2 (horas)',
 };
 
 // Lo que recibe <ig-story-composer>.setConfig()
@@ -145,13 +157,13 @@ export function plantillaDe(post) {
     : '';
   // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
   const out = { headline: post.titulo, subline: post.caption, eyebrow: post.caption, cta: base?.cta || 'Reservá tu fecha',
-    promo: false, promoText: '', template: 'editorial', precio: null, precioLine: '', keyword: base?.keyword || svc?.keyword || 'INFO',
-    bonoIncluido: v === 'bono',
+    promo: false, promoText: '', template: 'editorial', mode: v, precio: null, precioLine: '', keyword: base?.keyword || svc?.keyword || 'INFO',
+    bonoIncluido: v === 'bono', beatsCatalog: Boolean(svc?.beatsCatalog),
     features: Array.isArray(svc?.desglose)
       ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
       : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4) };
   if (!p) return out;
-  const legal = `Contado ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
+  const legal = `Efectivo ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
   out.template = 'servicio-precio';
   out.headline = p.servicio;
   out.cta = base?.cta || out.cta;
@@ -163,20 +175,51 @@ export function plantillaDe(post) {
     ahorroIndividual: totalIndividual ? formatearPrecio(ahorroPack) : '',
     ahorroIndividualPct: totalIndividual ? (svc?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
   };
-  if (v === 'cuota') {
+  if (v === 'promo3x2') {
+    const promo = svc?.promo3x2 || { horas: 3, precio: 45000, precioSinPromo: 67500, ahorro: 22500, ahorroPct: 33.3 };
+    const k = 1 - (post.off || 0) / 100;
+    const finalNum = Math.round(promo.precio * k);
+    const sinPromo = promo.precioSinPromo;
+    const ahorroNum = Math.max(0, sinPromo - finalNum);
+    const pct = sinPromo ? Math.round((ahorroNum / sinPromo) * 1000) / 10 : 0;
+    const cuotaNum = Math.round(finalNum / 3);
+    out.mode = 'promo3x2';
+    out.promo = true;
+    out.promoText = '3×2 · 3 HORAS';
+    out.precioLine = formatearPrecio(finalNum);
+    out.precio = {
+      ...out.precio,
+      cuota: formatearPrecio(cuotaNum), cuotas: 3, totalCuotas: formatearPrecio(finalNum),
+      contado: formatearPrecio(finalNum), antes: formatearPrecio(sinPromo),
+      ahorro: formatearPrecio(ahorroNum), ahorroPct: pct, cft: 0,
+      porSeparado: '', ahorroIndividual: '', ahorroIndividualPct: 0,
+    };
+    out.subline = [post.caption, `Promo 3×2: ${promo.horas} horas por el precio de 2.`, legal].filter(Boolean).join(' · ');
+  } else if (v === 'total') {
+    out.mode = 'total';
+    out.precioLine = p.total;
+    out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
+    out.promo = false;
+    out.promoText = 'PRECIO TOTAL';
+  } else if (v === 'cuota') {
+    out.mode = 'cuota';
     out.precioLine = `${p.cuota} × ${p.cuotas}`;
     out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
+    out.promo = Boolean(p.off);
+    out.promoText = p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`;
   } else if (v === 'contado') {
+    out.mode = 'contado';
     out.precioLine = p.contado;
     out.subline = [post.caption, p.off ? `Antes ${p.antes}.` : '', packLine, legal].filter(Boolean).join(' · ');
+    out.promo = Boolean(p.off);
+    out.promoText = p.off ? `${p.off}% OFF` : 'PAGO AL CONTADO';
   } else {
+    out.mode = 'bono';
     out.precioLine = `${p.cuota} × ${p.cuotas}`;
     out.subline = [post.caption, post.bono || 'Bono incluido', packLine, legal].filter(Boolean).join(' · ');
+    out.promo = Boolean(p.off);
+    out.promoText = p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`;
   }
-  out.promo = Boolean(p.off);
-  out.promoText = v === 'contado'
-    ? (p.off ? `${p.off}% OFF` : 'PAGO AL CONTADO')
-    : (p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`);
   return out;
 }
 

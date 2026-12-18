@@ -14,10 +14,10 @@ export const DEFAULT_COPY = {
   imageBW: false,
   linkArrow: false,
   template: 'editorial',
+  mode: 'cuota',
+  useServiceImage: true,
+  beatsCatalog: false,
   theme: 'dark',
   flow: true,
   ratio: '9:16',
-  payment: false,
-  paymentText: 'Pago seguro con MercadoPago',
-  paymentUrl: '',
 };

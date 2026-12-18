@@ -10,6 +10,7 @@ export const SERVICIOS = [
     slug: 'mezcla-y-master-grabacion',
     icon: '🎛️',
     descripcion: '4 horas de grabación en estudio, mezcla multi-track, mastering final y entrega en WAV/MP3.',
+    beatsCatalog: true,
     precios: { contado: 135000, cuotas: 3, cuota: 50000, totalCuotas: 150000, ahorro: 15000, moneda: 'ARS' },
     caracteristicas: [
       '4 horas de grabación en estudio.',
@@ -33,6 +34,7 @@ export const SERVICIOS = [
     slug: 'beat-personalizado',
     icon: '🎹',
     descripcion: 'Beat original 100% royalty-free, estilo a elección, hasta 2 revisiones.',
+    beatsCatalog: true,
     precios: { contado: 45000, cuotas: 3, cuota: 16667, totalCuotas: 50000, ahorro: 5000, moneda: 'ARS' },
     caracteristicas: [
       'Beat original 100% royalty-free.',
@@ -78,17 +80,24 @@ export const SERVICIOS = [
     nombre: 'Horas de grabación en estudio',
     slug: 'horas-de-grabacion',
     icon: '🎙️',
-    descripcion: 'Grabación en estudio con monitoreo en vivo y premezcla. Mínimo 2 horas.',
-    precios: { contado: 20250, cuotas: 3, cuota: 7500, totalCuotas: 22500, ahorro: 2250, moneda: 'ARS' },
+    descripcion: 'Grabación en estudio con monitoreo en vivo y premezcla. Mínimo 2 horas. Promo 3×2: 3 horas al precio de 2.',
+    beatsCatalog: true,
+    precioPorHora: true,
+    horasMinimas: 2,
+    // Promo permanente 3×2: 3 horas al precio de 2. Precio de lista de 3 horas = 3 × $22.500 = $67.500.
+    promo3x2: { horas: 3, precio: 45000, precioSinPromo: 67500, ahorro: 22500, ahorroPct: 33.3 },
+    // Base de referencia: mínimo 2 horas (2 × $22.500 = $45.000 de lista / $40.500 al contado).
+    precios: { contado: 40500, cuotas: 3, cuota: 15000, totalCuotas: 45000, ahorro: 4500, moneda: 'ARS' },
     caracteristicas: [
+      'Mínimo 2 horas de grabación.',
+      'Promo 3×2: 3 horas por el precio de 2.',
       'Monitoreo en vivo con efectos.',
       'Premezcla para escucha.',
-      'Mínimo de 2 horas.',
-      'Promo 3×2: 3 horas a $45.000.',
+      'No incluye beat, mezcla ni mastering.',
     ],
     template: {
       headline: 'Horas de grabación',
-      subline: 'Estudio profesional · promo 3×2',
+      subline: 'Estudio profesional · mínimo 2 horas · promo 3×2',
       cta: 'Reservar horas',
       promoText: 'Promo 3×2',
       template: 'servicio-precio',
@@ -145,6 +154,7 @@ export const SERVICIOS = [
     slug: 'pack-completo',
     icon: '📦',
     descripcion: 'Todo lo que necesitás para tu canción: mezcla, master, beat personalizado, video one shot 4K y 8 horas de grabación por producción.',
+    beatsCatalog: true,
     precios: { contado: 225000, cuotas: 3, cuota: 83333, totalCuotas: 250000, ahorro: 25000, moneda: 'ARS' },
     caracteristicas: [
       'Mezcla y mastering profesional.',
