@@ -288,8 +288,20 @@ class IgCalendar extends HTMLElement {
     if (this.shadowRoot) return;
     this.attachShadow({ mode: 'open' });
     const hoy = new Date();
-    this.year = Number(this.getAttribute('year')) || (hoy.getMonth() === 11 ? hoy.getFullYear() + 1 : hoy.getFullYear());
-    this.mes = 0;
+    // Si estamos en diciembre, empezar en diciembre del año actual (no enero del próximo)
+    // Si el atributo year está forzado, respetarlo
+    const attrYear = Number(this.getAttribute('year'));
+    if (attrYear) {
+      this.year = attrYear;
+      this.mes = 0;
+    } else if (hoy.getMonth() === 11) {
+      // Diciembre: mostrar diciembre del año actual
+      this.year = hoy.getFullYear();
+      this.mes = 11;
+    } else {
+      this.year = hoy.getFullYear();
+      this.mes = hoy.getMonth(); // Empezar en el mes actual
+    }
     this.vista = 'mes'; // 'mes' = vista general (grilla) · 'lista' = tarjetas
     try { this.edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.edits = {}; }
     this.render();
