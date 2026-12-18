@@ -288,7 +288,6 @@ export class BeatVideoComposer extends HTMLElement {
     this._readyPromise=new Promise(r=>this._resolveReady=r);
     
     // New state for enhanced controls
-    this._muted = false;
     this._liked = false;
     this._likeAnim = 0; // 0-1 for heart animation
     this._infoOpen = false;
@@ -776,7 +775,6 @@ export class BeatVideoComposer extends HTMLElement {
   _hitTestCommentsClose(x,y){const W=this.layout.W;return x>=W-50 && x<=W-20 && y>=20 && y<=60;}
   _hitTestCopyBtn(x,y){const W=this.layout.W,H=this.layout.H;const cx=W/2-140,cy=H-60;return x>=cx && x<=cx+280 && y>=cy && y<=cy+40;}
 
-  _toggleMute(){this._muted=!this._muted;this.audio.muted=this._muted;this._hit={id:"mute",at:performance.now()};}
   _toggleInfo(){this._infoOpen=!this._infoOpen;this._hit={id:"info",at:performance.now()};}
   _toggleLike(){this._liked=!this._liked;this._likeAnim=0;this._hit={id:"like",at:performance.now()};}
   _toggleComments(){this._commentsOpen=!this._commentsOpen;this._hit={id:"comments",at:performance.now()};}
@@ -1217,8 +1215,7 @@ export class BeatVideoComposer extends HTMLElement {
     const L=this.layout;
     const r=L.padButtonSize/2;
     return [
-      {id:"play",sym:"pause",x:L.padCenterX,y:L.playY??L.padCenterY,r:L.playY?44:r,label:L.playY?"":"play / pausa"},
-      {id:"mute",sym:"mute",x:L.padCenterX,y:L.playY??L.padCenterY+120,r:28,label:"mutear",visualOnly:true},
+      {id:"play",sym:"play",x:L.padCenterX,y:L.playY??L.padCenterY,r:L.playY?44:r,label:L.playY?"":"play / pausa"},
       {id:"fast",sym:"forward",x:L.speedX??L.padRightX,y:L.speedY??L.padCenterY,r:L.speedY?30:r,label:"MANTENER",visualOnly:true},
     ];
   }
@@ -1240,21 +1237,28 @@ export class BeatVideoComposer extends HTMLElement {
       ctx.lineWidth=2.5;ctx.strokeStyle=`rgba(255,255,255,${0.55*baseAlpha})`;ctx.stroke();
       ctx.strokeStyle=on?BLACK:WHITE;ctx.globalAlpha=baseAlpha;ctx.lineWidth=Math.max(2,k*0.3);ctx.beginPath();
       // Draw symbol inside button
-      if(b.sym==="pause"){
-        // Pause: two vertical bars (better proportions)
-        const barWidth = Math.max(3, k*0.35);
-        const barHeight = r*1.0;
-        const barGap = k*0.4;
-        ctx.fillStyle=on?BLACK:WHITE;
-        ctx.fillRect(b.x-barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
-        ctx.fillRect(b.x+barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
-      }else if(b.sym==="mute"){
-        // Mute: speaker with slash
-        ctx.fillStyle=on?BLACK:WHITE;
-        ctx.font=`bold ${Math.round(k*1.2)}px Arial, "Segoe UI", system-ui, sans-serif`;
-        ctx.textAlign="center";ctx.textBaseline="middle";
-        ctx.fillText("🔇",b.x,b.y+1);
-      }else if(b.sym==="forward"){
+      if(b.id==="play"){
+        // Play/Pause: show triangle when paused, pause bars when playing
+        if(this.playing && !paused){
+          // Playing: show pause bars
+          const barWidth = Math.max(3, k*0.35);
+          const barHeight = r*1.0;
+          const barGap = k*0.4;
+          ctx.fillStyle=on?BLACK:WHITE;
+          ctx.fillRect(b.x-barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
+          ctx.fillRect(b.x+barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
+        }else{
+          // Paused: show play triangle
+          ctx.fillStyle=on?BLACK:WHITE;
+          const triSize = r*0.9;
+          ctx.beginPath();
+          ctx.moveTo(b.x + triSize*0.3, b.y - triSize*0.5);
+          ctx.lineTo(b.x + triSize*0.3, b.y + triSize*0.5);
+          ctx.lineTo(b.x - triSize*0.5, b.y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }else if(b.id==="fast"){
         // Fast forward: "2x" text in circle (Instagram Reels style)
         ctx.fillStyle=on?BLACK:WHITE;
         ctx.font=`bold ${Math.round(k*0.95)}px Arial, "Segoe UI", system-ui, sans-serif`;
