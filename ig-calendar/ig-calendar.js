@@ -609,33 +609,20 @@ class IgCalendar extends HTMLElement {
     const tplIcon = templateIcons[vista.template] || '📄';
     const tplLabel = templateLabels[vista.template] || vista.template;
     
-    // Quick copy actions
-    const copyConfig = () => {
-      const config = plantillaDe(p);
-      navigator.clipboard.writeText(JSON.stringify(config, null, 2))
-        .then(() => this._toast('Config JSON copiado'))
-        .catch(() => this._toast('Error copiando', true));
-    };
+    // Canvas preview ID
+    const previewCanvasId = `preview-${p.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
+    
+    // Quick actions - solo lo esencial
     const copyCTA = () => {
       const txt = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
       navigator.clipboard.writeText(txt)
         .then(() => this._toast('CTA copiado'))
         .catch(() => this._toast('Error copiando', true));
     };
-    const copyImagePrompt = () => {
-      // Generate a prompt for the image based on the event
-      const prompt = `Instagram story 9:16, ${vista.headline}, ${vista.subline || ''}, estilo ${vista.template}, blanco y negro, minimalista, espacio para texto`;
-      navigator.clipboard.writeText(prompt)
-        .then(() => this._toast('Prompt imagen copiado'))
-        .catch(() => this._toast('Error copiando', true));
-    };
     
     const actions = [
       h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(p) }),
-      h('button', { textContent: '⬇ Plantilla', onclick: () => this.descargarPlantilla(p) }),
-      h('button', { textContent: '📋 Config', onclick: copyConfig, title: 'Copiar config JSON al portapapeles' }),
       h('button', { textContent: '📝 CTA', onclick: copyCTA, title: 'Copiar texto CTA' }),
-      h('button', { textContent: '🎨 Prompt', onclick: copyImagePrompt, title: 'Copiar prompt para imagen IA' }),
     ];
     
     if (isCustom) {
@@ -646,72 +633,193 @@ class IgCalendar extends HTMLElement {
       }));
     }
     
-    // Preview content based on template
-    const previewContent = [];
-    
-    // Template badge
-    previewContent.push(h('div', { className: 'preview-badge', style: 'display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1a1a1a;border-radius:8px;margin-bottom:8px;border:1px solid #333' },
-      h('span', { style: 'font-size:18px' }, tplIcon),
-      h('span', { style: 'font-weight:600;color:#ec4899' }, tplLabel),
-      h('span', { style: 'margin-left:auto;font-size:11px;color:#888' }, vista.mode || vista.template)
-    ));
-    
-    // Headline & Subline
-    if (vista.headline) {
-      previewContent.push(h('div', { style: 'font-weight:700;font-size:14px;margin-bottom:4px' }, vista.headline));
-    }
-    if (vista.subline) {
-      previewContent.push(h('div', { style: 'font-size:12px;color:#aaa;margin-bottom:8px' }, vista.subline));
-    }
-    
-    // CTA text
-    const ctaText = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
-    previewContent.push(h('div', { style: 'font-size:12px;color:#ec4899;font-weight:600;margin-bottom:8px;padding:6px 10px;background:rgba(236,72,153,.15);border-radius:6px' }, ctaText));
-    
-    // Price summary for servicio-precio
-    if (vista.template === 'servicio-precio' && vista.precio) {
-      const p = vista.precio;
-      if (vista.mode === 'promo3x2') {
-        previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
-          `💰 Promo 3×2: ${p.totalCuotas} (3 cuotas de ${p.cuota}) — Ahorrás ${p.ahorro} vs ${p.antes}`
-        ));
-      } else if (vista.mode === 'total') {
-        previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
-          `💰 Total: ${p.totalCuotas} (${p.cuotas} cuotas de ${p.cuota})`
-        ));
-      } else if (vista.mode === 'cuota') {
-        previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
-          `💰 ${p.cuotas} cuotas de ${p.cuota} = ${p.totalCuotas} | Efectivo ${p.contado} (ahorrás ${p.ahorro})`
-        ));
-      } else {
-        previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
-          `💰 ${p.cuota} × ${p.cuotas} | Total ${p.totalCuotas}`
-        ));
+    // Render mini preview canvas
+    const drawPreview = (canvas) => {
+      const ctx = canvas.getContext('2d');
+      const W = 200, H = 355; // 9:16 ratio mini
+      canvas.width = W; canvas.height = H;
+      
+      // Dark bg
+      ctx.fillStyle = '#090909';
+      ctx.fillRect(0, 0, W, H);
+      
+      // Brand/logo area
+      ctx.fillStyle = '#ec4899';
+      ctx.font = 'bold 18px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('EL BÚNKER', 12, 28);
+      
+      // Template indicator
+      ctx.fillStyle = '#34d399';
+      ctx.font = '500 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(tplLabel, W - 12, 28);
+      
+      // Headline
+      ctx.fillStyle = '#fafafa';
+      ctx.font = 'bold 16px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      const headline = vista.headline || p.titulo;
+      const lines = ctx.measureText(headline).width > W - 24 ? 
+        [headline.slice(0, 22) + '...', ''] : [headline];
+      lines.forEach((l, i) => ctx.fillText(l, 12, 60 + i * 20));
+      
+      // Subline
+      if (vista.subline) {
+        ctx.fillStyle = '#a3a3a3';
+        ctx.font = '400 11px "Segoe UI", sans-serif';
+        ctx.fillText(vista.subline.slice(0, 35), 12, 100);
       }
+      
+      // Price/CTA area
+      const yStart = 140;
+      if (vista.template === 'servicio-precio' && vista.precio) {
+        const pr = vista.precio;
+        ctx.fillStyle = '#ec4899';
+        ctx.font = 'bold 14px "Segoe UI", sans-serif';
+        ctx.textAlign = 'left';
+        
+        if (vista.mode === 'promo3x2') {
+          ctx.fillText(`PROMO 3×2: ${pr.totalCuotas}`, 12, yStart);
+          ctx.fillStyle = '#34d399';
+          ctx.font = '400 11px "Segoe UI", sans-serif';
+          ctx.fillText(`3 cuotas de ${pr.cuota} · Ahorrás ${pr.ahorro}`, 12, yStart + 20);
+        } else if (vista.mode === 'total') {
+          ctx.fillText(`TOTAL: ${pr.totalCuotas}`, 12, yStart);
+          ctx.fillStyle = '#34d399';
+          ctx.font = '400 11px "Segoe UI", sans-serif';
+          ctx.fillText(`${pr.cuotas} cuotas de ${pr.cuota}`, 12, yStart + 20);
+        } else {
+          ctx.fillText(`${pr.cuota} × ${pr.cuotas}`, 12, yStart);
+          ctx.fillStyle = '#34d399';
+          ctx.font = '400 11px "Segoe UI", sans-serif';
+          ctx.fillText(`Total ${pr.totalCuotas} · Efectivo ${pr.contado}`, 12, yStart + 20);
+        }
+      } else if (vista.template === 'canciones-grid') {
+        ctx.fillStyle = '#34d399';
+        ctx.font = '500 12px "Segoe UI", sans-serif';
+        ctx.fillText(`📱 Grid ${p.songsGridCount || 12} portadas`, 12, yStart);
+      } else {
+        // Editorial/impacto/minimal
+        ctx.fillStyle = '#ec4899';
+        ctx.font = '500 12px "Segoe UI", sans-serif';
+        ctx.fillText('📝 Editorial / Contenido', 12, yStart);
+      }
+      
+      // CTA line
+      const ctaY = H - 50;
+      const ctaText = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
+      ctx.fillStyle = '#ec4899';
+      ctx.font = 'bold 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ctaText.slice(0, 30), W/2, ctaY);
+      
+      // Bottom handle
+      ctx.fillStyle = '#555';
+      ctx.font = '400 9px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('@elbunkerprod', 12, H - 10);
+      ctx.textAlign = 'right';
+      ctx.fillText('www.elbunker.com.ar', W - 12, H - 10);
     }
+    // Draw preview on canvas after render
+    setTimeout(() => {
+      const canvas = this.shadowRoot?.getElementById?.(previewCanvasId) || document.getElementById(previewCanvasId);
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        const W = 200, H = 355;
+        canvas.width = W; canvas.height = H;
+        ctx.fillStyle = '#090909';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#ec4899';
+        ctx.font = 'bold 18px "Segoe UI", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('EL BÚNKER', 12, 28);
+        ctx.fillStyle = '#34d399';
+        ctx.font = '500 10px "Segoe UI", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(tplLabel, W - 12, 28);
+        ctx.fillStyle = '#fafafa';
+        ctx.font = 'bold 16px "Segoe UI", sans-serif';
+        ctx.textAlign = 'left';
+        const headline = vista.headline || p.titulo;
+        ctx.fillText(headline.slice(0, 22), 12, 60);
+        if (vista.subline) {
+          ctx.fillStyle = '#a3a3a3';
+          ctx.font = '400 11px "Segoe UI", sans-serif';
+          ctx.fillText(vista.subline.slice(0, 35), 12, 100);
+        }
+        if (vista.template === 'servicio-precio' && vista.precio) {
+          const pr = vista.precio;
+          ctx.fillStyle = '#ec4899';
+          ctx.font = 'bold 14px "Segoe UI", sans-serif';
+          ctx.textAlign = 'left';
+          if (vista.mode === 'promo3x2') {
+            ctx.fillText(`PROMO 3×2: ${pr.totalCuotas}`, 12, 140);
+            ctx.fillStyle = '#34d399';
+            ctx.font = '400 11px "Segoe UI", sans-serif';
+            ctx.fillText(`3 cuotas de ${pr.cuota} · Ahorrás ${pr.ahorro}`, 12, 160);
+          } else if (vista.mode === 'total') {
+            ctx.fillText(`TOTAL: ${pr.totalCuotas}`, 12, 140);
+            ctx.fillStyle = '#34d399';
+            ctx.font = '400 11px "Segoe UI", sans-serif';
+            ctx.fillText(`${pr.cuotas} cuotas de ${pr.cuota}`, 12, 160);
+          } else {
+            ctx.fillText(`${pr.cuota} × ${pr.cuotas}`, 12, 140);
+            ctx.fillStyle = '#34d399';
+            ctx.font = '400 11px "Segoe UI", sans-serif';
+            ctx.fillText(`Total ${pr.totalCuotas} · Efectivo ${pr.contado}`, 12, 160);
+          }
+        } else if (vista.template === 'canciones-grid') {
+          ctx.fillStyle = '#34d399';
+          ctx.font = '500 12px "Segoe UI", sans-serif';
+          ctx.fillText(`📱 Grid ${p.songsGridCount || 12} portadas`, 12, 140);
+        } else {
+          ctx.fillStyle = '#ec4899';
+          ctx.font = '500 12px "Segoe UI", sans-serif';
+          ctx.fillText('📝 Editorial / Contenido', 12, 140);
+        }
+        const ctaText = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
+        ctx.fillStyle = '#ec4899';
+        ctx.font = 'bold 11px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(ctaText.slice(0, 30), W/2, 310);
+        ctx.fillStyle = '#555';
+        ctx.font = '400 9px "Segoe UI", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('@elbunkerprod', 12, H - 10);
+        ctx.textAlign = 'right';
+        ctx.fillText('www.elbunker.com.ar', W - 12, H - 10);
+      }
+    }, 100);
     
-    // Grid info for canciones-grid
-    if (vista.template === 'canciones-grid') {
-      previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
-        `📱 Grid: ${p.songsGridCount || 12} portadas × ${p.songsGridCols || 4} cols`
-      ));
+    if (isCustom) {
+      actions.push(h('button', { 
+        textContent: '🗑 Eliminar', 
+        style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
+        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(p.id); }
+      }));
     }
-    
-    // Image prompt hint
-    previewContent.push(h('div', { style: 'font-size:11px;color:#666;margin-top:8px;padding-top:8px;border-top:1px solid #222' },
-      '💡 Usá botón "🎨 Prompt" para generar imagen con IA'
-    ));
     
     return h('article', { className: p.tipo },
       h('strong', { textContent: p.titulo }),
       
-      // PREVIEW SECTION
-      h('details', { open: true, style: 'margin-bottom:12px;padding:12px;background:#0d0d0f;border:1px solid #222;border-radius:10px' },
-        h('summary', { style: 'cursor:pointer;font-weight:600;font-size:12px;color:#ec4899;list-style:none;display:flex;align-items:center;gap:8px' },
-          h('span', { style: 'font-size:14px' }, '👁️'),
-          ' Preview rápido'
+      // VISUAL PREVIEW CANVAS
+      h('div', { style: 'margin-bottom:12px;text-align:center' },
+        h('canvas', { 
+          id: previewCanvasId, 
+          width: 200, height: 355,
+          style: 'border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.5);background:#090909;border:1px solid #222;max-width:100%' 
+        }),
+        h('div', { style: 'margin-top:6px;font-size:11px;color:#666' }, tplIcon + ' ' + tplLabel + ' · ' + (vista.mode || vista.template))
+      ),
+      
+      // Quick CTA copy
+      h('div', { style: 'margin-bottom:8px;padding:8px 12px;background:rgba(236,72,153,.1);border-radius:6px;border:1px solid rgba(236,72,153,.3);font-size:12px;color:#ec4899;font-weight:600;display:flex;align-items:center;gap:8px' },
+        h('span', { style: 'flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, 
+          (vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`).slice(0, 50)
         ),
-        h('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:4px' }, ...previewContent)
+        h('button', { textContent: '📋', onclick: copyCTA, style: 'padding:2px 8px;font-size:11px;background:#1a1a1a;border:1px solid #333;border-radius:4px;cursor:pointer', title: 'Copiar CTA' })
       ),
       
       // EDIT FORM
