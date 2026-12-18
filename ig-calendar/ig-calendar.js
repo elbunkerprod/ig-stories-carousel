@@ -454,6 +454,7 @@ class IgCalendar extends HTMLElement {
   }
 
   card(p) {
+    const isCustom = p.tipo === 'custom';
     const cambiar = (patch) => { this.set_(p.id, patch); this.render(); };
     const precio = precioDe(p);
     const select = h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
@@ -466,6 +467,20 @@ class IgCalendar extends HTMLElement {
     const numero = (campo, texto) => h('label', {}, `${texto} `, h('input', { type: 'number', min: 0, value: p[campo] || 0,
       onchange: (e) => cambiar({ [campo]: Number(e.target.value) || 0 }) }));
     const vista = plantillaDe(p);
+    
+    const actions = [
+      h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(p) }),
+      h('button', { textContent: '⬇ Plantilla', onclick: () => this.descargarPlantilla(p) }),
+    ];
+    
+    if (isCustom) {
+      actions.push(h('button', { 
+        textContent: '🗑 Eliminar', 
+        style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
+        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(p.id); }
+      }));
+    }
+    
     return h('article', { className: p.tipo },
       h('strong', { textContent: p.titulo }),
       h('div', { className: 'row' },
@@ -476,13 +491,11 @@ class IgCalendar extends HTMLElement {
           onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
         h('span', { textContent: '% off' })),
       h('textarea', { rows: 2, value: p.caption, ariaLabel: 'Texto', onchange: (e) => this.set_(p.id, { caption: e.target.value }) }),
-      h('div', { className: 'row' }, variante),
+      h('div', { className: 'row' }, variante,
+        isCustom && p.plantillaGuardada ? h('span', { className: 'precio', style: 'font-size:11px;color:#5AA9FF', textContent: '💾 Plantilla guardada' }) : ''),
       precio ? h('div', { className: 'precio' }, h('b', { textContent: vista.headline }), h('div', { textContent: vista.subline })) : '',
       h('div', { className: 'row' }, numero('consultas', 'Consultas'), numero('ventas', 'Ventas')),
-      h('div', { className: 'row' },
-        h('button', { textContent: p.estado === 'aprobado' ? 'Aprobado ✓' : 'Aprobar',
-          onclick: () => cambiar({ estado: p.estado === 'aprobado' ? 'borrador' : 'aprobado' }) }),
-        h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(p) })));
+      h('div', { className: 'row' }, ...actions));
   }
 
   render() {
@@ -556,8 +569,9 @@ class IgCalendar extends HTMLElement {
         }
         if (evs.length > 4) puntos.appendChild(h('span', { className: 'punto mas', textContent: `+${evs.length - 4}` }));
         cell.appendChild(puntos);
-        cell.addEventListener('click', () => this._abrirDia(key, cell));
       }
+      // Permitir click en cualquier día (con o sin eventos)
+      cell.addEventListener('click', () => this._abrirDia(key, cell));
       nodes.push(cell);
     }
     return h('div', { className: 'grid-mes' }, ...nodes);
