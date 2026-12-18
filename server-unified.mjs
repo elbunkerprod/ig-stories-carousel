@@ -1237,7 +1237,10 @@ function buildHomePage(navItems) {
   <link rel="apple-touch-icon" href="/pwa/icons/icon-192.png" />
   <meta name="theme-color" content="#090909" />
   <link rel="stylesheet" href="/shared/motion.css" />
+  <link rel="preload" href="/ig-story/fonts/VertigoFLF-Bold.woff2" as="font" type="font/woff2" crossorigin />
   <style>
+    @font-face { font-family: "VertigoFLF"; src: url("/ig-story/fonts/VertigoFLF-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
     * { box-sizing: border-box; }
     :root { --bg: #070707; --panel: #0d0d0f; --line: rgba(255,255,255,.08); --white: #fafafa; --light: #a3a3a3; --accent: #ec4899; }
     html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--white); font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px; }
