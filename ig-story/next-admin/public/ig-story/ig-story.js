@@ -102,7 +102,7 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
   const out = {
     cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`,
     template: 'servicio-precio', mode, headline: p.nombre, precioLine: '', eyebrow: '',
-    bonoIncluido: variante === 'bono', features, beatsCatalog: Boolean(s?.beatsCatalog),
+    features, beatsCatalog: Boolean(s?.beatsCatalog),
     servicioId: servicioId,
   };
   const ahorroPct = p._num.total ? Math.round((p._num.ahorro / p._num.total) * 100) : 0;
@@ -138,17 +138,10 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
     out.promoText = 'PRECIO TOTAL';
     out.precioLine = p.total;
     out.subline = packLine + legal;
-  } else if (mode === 'contado') {
-    out.promo = off > 0;
-    out.promoText = off > 0 ? `${off}% OFF` : 'PAGO AL CONTADO';
-    out.precioLine = p.contado;
-    out.subline = packLine + (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`;
-  } else if (mode === 'cuota') {
+  } else {
+    // cuota (default)
     out.precioLine = `${p.cuota} × ${p.cuotas}`;
     out.subline = packLine + legal;
-  } else {
-    out.precioLine = `${p.cuota} × ${p.cuotas}`;
-    out.subline = packLine + `Bono incluido. ${legal}`;
   }
   return { out, p };
 }
@@ -528,8 +521,6 @@ export class IgStoryComposer extends HTMLElement {
         <label class="f">Servicio<select data-role="service-select"><option value="">Elegí un servicio</option></select></label>
         <div class="row" data-role="variant-row">
           <button class="btn" type="button" data-variant="cuota">3 cuotas</button>
-          <button class="btn" type="button" data-variant="contado">Efectivo</button>
-          <button class="btn" type="button" data-variant="bono">Bono</button>
           <button class="btn" type="button" data-variant="total">Total</button>
           <button class="btn" type="button" data-variant="promo3x2" hidden>Promo 3×2</button>
         </div>
@@ -1206,7 +1197,6 @@ export class IgStoryComposer extends HTMLElement {
       const mode = s.mode || 'cuota';
       const isTotal = mode === 'total';
       const isPromo = mode === 'promo3x2';
-      const isContado = !isTotal && !isPromo && Boolean(P && P.contado && s.precioLine === P.contado);
       const padX = S(90);
       const maxW = W - padX * 2;
       const ctaY = safeBottom - S(64);
@@ -1227,7 +1217,7 @@ export class IgStoryComposer extends HTMLElement {
 
       let cursorY = safeTop + S(156);
 
-      // --- Badge superior (caption / promo / pago al contado / total) ---
+      // --- Badge superior (caption / promo / total) ---
       let badge = s.eyebrow;
       if (!badge) {
         if (isTotal) {
@@ -1235,7 +1225,7 @@ export class IgStoryComposer extends HTMLElement {
           if (svcId === 'clases-de-produccion-musical') badge = 'APRENDÉ A TOCAR, PRODUCIR, GRABAR Y MEZCLAR';
           else badge = 'AGENDA ABIERTA';
         } else if (isPromo) badge = s.promoText || 'PROMO 3×2 · 3 HORAS';
-        else if (s.promo || isContado) badge = s.promoText;
+        else if (s.promo) badge = s.promoText;
       }
       badge = String(badge || '').trim().toUpperCase();
       if (badge) {
@@ -1299,7 +1289,7 @@ export class IgStoryComposer extends HTMLElement {
         const hasSaveCard = Boolean(P.ahorroIndividual || P.ahorro);
         const cardW = S(310), cardH = S(132);
         const showSave = !isTotal && hasSaveCard;
-        const mainMaxW = (isContado || isPromo) && showSave ? maxW - cardW - S(32) : maxW;
+        const mainMaxW = isPromo && showSave ? maxW - cardW - S(32) : maxW;
         const main = s.precioLine || (P.cuota ? `${P.cuota} × ${P.cuotas}` : '');
         const priceY = cursorY;
 
@@ -1353,24 +1343,13 @@ export class IgStoryComposer extends HTMLElement {
           if (showSave) drawSaveCard(cardX, rowY - S(4), cardW, cardH);
           y = Math.max(rowY + S(46), showSave ? rowY - S(4) + cardH + S(8) : rowY + S(50));
           legal = 'Promo 3×2 · 3 horas por el precio de 2';
-        } else if (!isContado) {
-          // Cuota o bono: solo píldora "N cuotas sin interés + Total". Sin tachado ni ahorro (no hay descuento en cuotas).
+        } else {
+          // Cuota: solo píldora "N cuotas sin interés + Total". Sin tachado ni ahorro.
           const pillH = drawIssuesPill(`${P.cuotas || 3} cuotas sin interés`, P.totalCuotas ? `(Total ${P.totalCuotas})` : '');
           yPill += pillH + S(28);
           y = yPill;
           legal = `CFTEA ${P.cft ?? 0}% · ${P.cuotas} cuotas sin interés`;
-        } else {
-          // Contado protagonista: referencia tachada + recuadro de ahorro alineado al precio contado.
-          const refTxt = P.porSeparado
-            ? `Por separado ${P.porSeparado}`
-            : `Precio de lista ${P.totalCuotas}`;
-          drawStrike(refTxt, padX, y, mainMaxW);
-          if (showSave) drawSaveCard(W - padX - cardW, priceY - S(6), cardW, cardH);
-          y += S(34);
-          legal = 'Precio final pagando al contado';
         }
-
-        if (s.bonoIncluido) {
           ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
           ctx.font = `700 ${S(24)}px ${FONT}`;
           ctx.fillText('Bono incluido', padX, y);

@@ -3,6 +3,7 @@ import { SERVICIOS as SERVICIOS_LOCAL, formatearPrecio } from '../ig-story/servi
 
 const KEY = 'ig-calendar:v1';
 const PENDING = 'ig-calendar:pending';
+const CUSTOM_EVENTS_KEY = 'ig-calendar:custom-events';
 const PACK = 'pack-completo';
 
 // Ajuste de marketing: % de descuento sobre el precio real pagando contado.
@@ -137,8 +138,6 @@ export function precioDe(post) {
 
 export const VARIANTES = {
   cuota: 'A · Cuota protagonista',
-  contado: 'B · Precio ancla',
-  bono: 'C · Bono incluido',
   total: 'D · Precio total (3 cuotas)',
   promo3x2: 'E · Promo 3×2 (horas)',
 };
@@ -203,22 +202,17 @@ export function plantillaDe(post) {
     out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
     out.promo = false;
     out.promoText = 'PRECIO TOTAL';
-  } else if (v === 'cuota') {
+  } else if (v === 'promo3x2') {
+    out.mode = 'promo3x2';
+    out.precioLine = p.total;
+    out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
+    out.promo = true;
+    out.promoText = '3×2 · 3 HORAS';
+  } else {
+    // cuota (default)
     out.mode = 'cuota';
     out.precioLine = `${p.cuota} × ${p.cuotas}`;
     out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
-    out.promo = Boolean(p.off);
-    out.promoText = p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`;
-  } else if (v === 'contado') {
-    out.mode = 'contado';
-    out.precioLine = p.contado;
-    out.subline = [post.caption, p.off ? `Antes ${p.antes}.` : '', packLine, legal].filter(Boolean).join(' · ');
-    out.promo = Boolean(p.off);
-    out.promoText = p.off ? `${p.off}% OFF` : 'PAGO AL CONTADO';
-  } else {
-    out.mode = 'bono';
-    out.precioLine = `${p.cuota} × ${p.cuotas}`;
-    out.subline = [post.caption, post.bono || 'Bono incluido', packLine, legal].filter(Boolean).join(' · ');
     out.promo = Boolean(p.off);
     out.promoText = p.off ? `${p.off}% OFF` : `${p.cuotas} cuotas sin interés`;
   }
@@ -309,10 +303,37 @@ class IgCalendar extends HTMLElement {
     });
   }
 
+  // Custom events management
+  getCustomEvents() {
+    try {
+      return JSON.parse(localStorage.getItem(CUSTOM_EVENTS_KEY)) || [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveCustomEvents(events) {
+    localStorage.setItem(CUSTOM_EVENTS_KEY, JSON.stringify(events));
+  }
+
+  addCustomEvent(event) {
+    const events = this.getCustomEvents();
+    events.push(event);
+    this.saveCustomEvents(events);
+    this.render();
+  }
+
+  removeCustomEvent(id) {
+    const events = this.getCustomEvents().filter((e) => e.id !== id);
+    this.saveCustomEvents(events);
+    this.render();
+  }
+
   get posts() {
-    return generar(this.year)
-      .map((p) => ({ ...p, ...this.edits[p.id] }))
-      .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+    const generated = generar(this.year)
+      .map((p) => ({ ...p, ...this.edits[p.id] }));
+    const customEvents = this.getCustomEvents();
+    return [...generated, ...customEvents].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
   }
 
   set_(id, patch) {
@@ -336,6 +357,44 @@ class IgCalendar extends HTMLElement {
     });
     a.click();
     URL.revokeObjectURL(a.href);
+  }
+
+  // Descargar plantilla de un evento específico
+  descargarPlantilla(post) {
+    const config = plantillaDe(post);
+    const data = {
+      post: { ...post, plantilla: config },
+      config,
+      exportedAt: new Date().toISOString(),
+    };
+    const a = h('a', {
+      href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })),
+      download: `plantilla-${post.id.replace(/[:.]/g, '-')}.json`,
+    });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // Guardar configuración actual del composer como evento personalizado
+  guardarComoEvento(config, fecha, titulo) {
+    const scheduled_at = `${fecha}T18:00:00-03:00`;
+    const id = `custom-${fecha}-${titulo.replace(/\s+/g, '-').toLowerCase()}-${Date.now()}`;
+    const event = {
+      id,
+      scheduled_at,
+      tipo: 'custom',
+      titulo,
+      caption: config.subline || '',
+      servicio: config.servicioId || '',
+      off: 0,
+      estado: 'borrador',
+      media_url: config.image || '',
+      ig_media_id: null,
+      // Guardar la plantilla completa para poder recuperarla
+      plantillaGuardada: config,
+    };
+    this.addCustomEvent(event);
+    return event;
   }
 
   // Botón "Activar avisos": pide permiso de notificaciones y confirma con un aviso de prueba.
@@ -417,8 +476,7 @@ class IgCalendar extends HTMLElement {
           onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
         h('span', { textContent: '% off' })),
       h('textarea', { rows: 2, value: p.caption, ariaLabel: 'Texto', onchange: (e) => this.set_(p.id, { caption: e.target.value }) }),
-      h('div', { className: 'row' }, variante,
-        p.variante === 'bono' ? h('input', { value: p.bono || 'Portada incluida', ariaLabel: 'Bono', onchange: (e) => cambiar({ bono: e.target.value }) }) : ''),
+      h('div', { className: 'row' }, variante),
       precio ? h('div', { className: 'precio' }, h('b', { textContent: vista.headline }), h('div', { textContent: vista.subline })) : '',
       h('div', { className: 'row' }, numero('consultas', 'Consultas'), numero('ventas', 'Ventas')),
       h('div', { className: 'row' },
