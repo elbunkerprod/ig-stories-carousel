@@ -169,6 +169,7 @@ export function plantillaDe(post) {
   out.headline = p.servicio;
   out.cta = base?.cta || out.cta;
   out.keyword = base?.keyword || svc?.keyword || (post.servicio === 'pack-completo' ? 'PACK' : 'INFO');
+  out.ctaText = svc?.template?.ctaText || '';
   out.precio = {
     cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado,
     antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct, cft: p.cft,

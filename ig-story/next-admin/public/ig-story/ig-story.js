@@ -114,6 +114,7 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
     ahorroIndividualPct: totalIndividual ? (s?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
   };
   out.keyword = s?.template?.keyword || s?.keyword || (servicioId === 'pack-completo' ? 'PACK' : 'INFO');
+  out.ctaText = s?.template?.ctaText || '';
   if (mode === 'promo3x2') {
     const promo = s?.promo3x2 || { horas: 3, precio: 45000, precioSinPromo: 67500, ahorro: 22500, ahorroPct: 33.3 };
     const k = 1 - (Math.min(90, Math.max(0, off)) / 100);
@@ -1117,16 +1118,21 @@ export class IgStoryComposer extends HTMLElement {
       return pillH;
     };
 
-    // Glass CTA button (full width clickable text)
+    // Glass CTA button (full width clickable text) - supports multi-line
     const drawGlassCTA = (ctx, text, x, y, maxW) => {
-      const cf = fitText(ctx, text, maxW, 1, S(27), S(17), 600);
+      const cf = fitText(ctx, text, maxW, 2, S(27), S(17), 600);
       ctx.fillStyle = accentColor; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       ctx.font = `600 ${cf.size}px ${FONT}`;
-      ctx.fillText(cf.lines[0] || '', x, y);
-      // Subtle underline
+      cf.lines.forEach((line, i) => {
+        const lineY = y + i * cf.size * 1.2;
+        ctx.fillText(line, x, lineY);
+      });
+      // Subtle underline under last line
+      const lastLineY = y + (cf.lines.length - 1) * cf.size * 1.2;
       ctx.strokeStyle = accentColor;
       ctx.lineWidth = S(2);
-      ctx.beginPath(); ctx.moveTo(x - cf.size * text.length * 0.2, y + S(6)); ctx.lineTo(x + cf.size * text.length * 0.2, y + S(6)); ctx.stroke();
+      const textWidth = cf.size * (cf.lines[0]?.length || 0) * 0.5;
+      ctx.beginPath(); ctx.moveTo(x - textWidth, lastLineY + S(6)); ctx.lineTo(x + textWidth, lastLineY + S(6)); ctx.stroke();
     };
 
     if (s.template === 'editorial') {
@@ -1151,7 +1157,8 @@ export class IgStoryComposer extends HTMLElement {
       // Glass CTA as text (no ghost button)
       if (s.cta) {
         const ctaY = safeBottom - S(64);
-        drawGlassCTA(ctx, `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`, W / 2, ctaY, S(850));
+        const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
+        drawGlassCTA(ctx, ctaText, W / 2, ctaY, S(850));
       }
 
       // Footer
@@ -1184,7 +1191,8 @@ export class IgStoryComposer extends HTMLElement {
       // Glass CTA as text (no ghost button)
       if (s.cta) {
         const ctaY = safeBottom - S(64);
-        drawGlassCTA(ctx, `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`, W / 2, ctaY, S(850));
+        const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
+        drawGlassCTA(ctx, ctaText, W / 2, ctaY, S(850));
       }
 
       const contact = [s.web, s.footer].filter(Boolean).join('  ·  ');
@@ -1476,7 +1484,7 @@ export class IgStoryComposer extends HTMLElement {
 
       // --- CTA como texto plano (sin botón fantasma) ---
       const keyword = s.keyword || 'INFO';
-      const ctaText = `Mandá "${keyword}" por DM y reservá tu fecha`;
+      const ctaText = s.ctaText || `Mandá "${keyword}" por DM y reservá tu fecha`;
       const ct = fitText(ctx, ctaText, maxW, 1, S(27), S(17), 600);
       ctx.fillStyle = accent; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       ctx.font = `600 ${ct.size}px ${FONT}`;
@@ -1514,7 +1522,8 @@ export class IgStoryComposer extends HTMLElement {
       // Glass CTA as text (no ghost button)
       if (s.cta) {
         const ctaY = safeBottom - S(64);
-        drawGlassCTA(ctx, `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`, S(90) + S(400), ctaY, S(700));
+        const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
+        drawGlassCTA(ctx, ctaText, S(90) + S(400), ctaY, S(700));
       }
     }
   }
