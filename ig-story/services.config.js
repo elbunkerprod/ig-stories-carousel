@@ -23,7 +23,7 @@ export const SERVICIOS = [
       headline: 'Mezcla y Master + Grabación',
       subline: 'Tu canción lista para competir en plataformas',
       cta: 'Quiero mi mezcla',
-      ctaText: 'Pagá en 3 cuotas a través de MercadoPago para obtener esta oferta. Seleccioná pagar en 3 cuotas y se aplicarán 0% de recargos.',
+      ctaText: 'Pagá en 3 cuotas sin interés con MercadoPago. Elegí 3 cuotas al pagar y no tenés recargos.',
       promoText: '3 cuotas sin interés',
       template: 'servicio-precio',
       theme: 'dark',
