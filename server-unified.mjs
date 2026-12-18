@@ -182,6 +182,97 @@ async function handleCalendarEvents(request, response, url) {
   }
 }
 
+async function handleTelegramSendPhoto(request, response, url) {
+  const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+  const CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+  
+  if (!BOT_TOKEN || !CHAT_ID) {
+    return sendJson(response, 500, { ok: false, error: 'Telegram not configured' });
+  }
+  
+  if (request.method !== 'POST') {
+    return sendJson(response, 405, { ok: false, error: 'Method not allowed' });
+  }
+  
+  try {
+    // Parse multipart form data
+    const contentType = request.headers['content-type'] || '';
+    if (!contentType.includes('multipart/form-data')) {
+      return sendJson(response, 400, { ok: false, error: 'Expected multipart/form-data' });
+    }
+    
+    const boundary = contentType.split('boundary=')[1];
+    if (!boundary) {
+      return sendJson(response, 400, { ok: false, error: 'Missing boundary' });
+    }
+    
+    const chunks = [];
+    for await (const chunk of request) {
+      chunks.push(chunk);
+    }
+    const body = Buffer.concat(chunks);
+    
+    // Simple multipart parser for our specific case
+    const boundaryBuffer = Buffer.from(`--${boundary}`);
+    const parts = [];
+    let start = 0;
+    while (true) {
+      const idx = body.indexOf(boundaryBuffer, start);
+      if (idx === -1) break;
+      if (idx > start) {
+        const part = body.slice(start, idx);
+        parts.push(part);
+      }
+      start = idx + boundaryBuffer.length;
+      if (body.slice(start, start + 2).toString() === '--') break;
+    }
+    
+    let photoBlob = null;
+    let photoFilename = 'image.png';
+    let caption = '';
+    let parseMode = 'HTML';
+    
+    for (const part of parts) {
+      const headerEnd = part.indexOf('\r\n\r\n');
+      if (headerEnd === -1) continue;
+      const headers = part.slice(0, headerEnd).toString('latin1');
+      const content = part.slice(headerEnd + 4);
+      
+      if (headers.includes('name="photo"')) {
+        const filenameMatch = headers.match(/filename="([^"]+)"/);
+        if (filenameMatch) photoFilename = filenameMatch[1];
+        photoBlob = content.slice(0, -2); // Remove trailing \r\n
+      } else if (headers.includes('name="caption"')) {
+        caption = content.slice(0, -2).toString('utf8');
+      } else if (headers.includes('name="parse_mode"')) {
+        parseMode = content.slice(0, -2).toString('utf8');
+      }
+    }
+    
+    if (!photoBlob) {
+      return sendJson(response, 400, { ok: false, error: 'No photo provided' });
+    }
+    
+    // Upload to Telegram
+    const formData = new FormData();
+    formData.append('chat_id', CHAT_ID);
+    formData.append('photo', new Blob([photoBlob]), photoFilename);
+    formData.append('caption', caption);
+    formData.append('parse_mode', parseMode);
+    
+    const tgRes = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+      method: 'POST',
+      body: formData
+    });
+    
+    const result = await tgRes.json();
+    return sendJson(response, tgRes.ok ? 200 : 500, result);
+  } catch (e) {
+    console.error('[Telegram SendPhoto] Error:', e);
+    return sendJson(response, 500, { ok: false, error: e.message });
+  }
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = resolve(__filename, "..");
 // En Vercel el archivo se bundlea dentro de /var/task/api, así que la raíz real
@@ -1542,6 +1633,9 @@ async function route(request, response) {
 
   if (pathname === "/api/calendar-events" && request.method === "GET") {
     return handleCalendarEvents(request, response, url);
+  }
+  if (pathname === "/api/telegram/send-photo" && request.method === "POST") {
+    return handleTelegramSendPhoto(request, response, url);
   }
 
   // PWA: manifest + service worker en la raíz (scope /), assets bajo /pwa/ y /shared/

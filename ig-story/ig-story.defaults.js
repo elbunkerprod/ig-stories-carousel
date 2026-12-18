@@ -17,6 +17,7 @@ export const DEFAULT_COPY = {
   mode: 'cuota',
   useServiceImage: true,
   beatsCatalog: false,
+  showContado: false,
   theme: 'dark',
   flow: true,
   ratio: '9:16',

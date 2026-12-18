@@ -103,6 +103,7 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
     cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`,
     template: 'servicio-precio', mode, headline: p.nombre, precioLine: '', eyebrow: '',
     bonoIncluido: variante === 'bono', features, beatsCatalog: Boolean(s?.beatsCatalog),
+    servicioId: servicioId,
   };
   const ahorroPct = p._num.total ? Math.round((p._num.ahorro / p._num.total) * 100) : 0;
   out.precio = {
@@ -436,6 +437,82 @@ export class IgStoryComposer extends HTMLElement {
 
   async exportPNG() { return this.exportImage('png'); }
 
+  async _sendToTelegram() {
+    const btn = this.shadowRoot.querySelector('[data-action="send-telegram"]');
+    if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
+    this._status('Generando imagen y enviando a Telegram…', 'info');
+    
+    try {
+      // Render and get the image blob
+      await document.fonts.ready;
+      await this._render();
+      if (this._isTainted()) {
+        this._status('La imagen de URL no permite exportar (CORS). Subí el archivo en vez de usar la URL.', 'err');
+        if (btn) { btn.disabled = false; btn.textContent = '📤 Enviar por Telegram'; }
+        return;
+      }
+      const h = this.state.ratio === '4:5' ? 1350 : 1920;
+      const blob = await new Promise(res => this.refs.canvas.toBlob(res, 'image/png'));
+      const filename = `ig-story-${W}x${h}-${Date.now()}.png`;
+      
+      // Build caption/description from state
+      const s = this.state;
+      const lines = [];
+      if (s.headline) lines.push(`<b>${s.headline}</b>`);
+      if (s.subline) lines.push(s.subline);
+      if (s.precioLine && s.precio) {
+        const p = s.precio;
+        if (s.mode === 'promo3x2') {
+          lines.push(`💰 Promo 3×2: <b>${p.totalCuotas}</b> (3 cuotas de ${p.cuota})`);
+          lines.push(`📉 Precio normal 3h: ${p.antes} — Ahorrás ${p.ahorro} (${p.ahorroPct}%)`);
+        } else if (s.mode === 'total') {
+          lines.push(`💰 Precio total: <b>${p.totalCuotas}</b> (${p.cuotas} cuotas de ${p.cuota})`);
+        } else if (s.mode === 'contado') {
+          lines.push(`💰 Efectivo: <b>${p.contado}</b>`);
+          if (p.ahorro) lines.push(`📉 Ahorrás ${p.ahorro} vs. ${p.antes}`);
+        } else {
+          lines.push(`💰 ${p.cuotas} cuotas de <b>${p.cuota}</b> = Total ${p.totalCuotas}`);
+          if (p.contado) lines.push(`💵 Efectivo: ${p.contado} (ahorrás ${p.ahorro})`);
+        }
+      }
+      if (s.features?.length) {
+        lines.push('\n✅ Incluye:');
+        s.features.slice(0, 4).forEach(f => lines.push(`• ${f}`));
+      }
+      if (s.cta) lines.push(`\n👉 ${s.cta}`);
+      if (s.web) lines.push(`🌐 ${s.web}`);
+      if (s.footer) lines.push(`📍 ${s.footer}`);
+      if (s.keyword) lines.push(`\n🔑 Palabra clave: <code>${s.keyword}</code>`);
+      
+      const caption = lines.join('\n');
+      
+      // Send to Telegram via API
+      const formData = new FormData();
+      formData.append('chat_id', '7645432602'); // TELEGRAM_CHAT_ID from env
+      formData.append('photo', blob, filename);
+      formData.append('caption', caption);
+      formData.append('parse_mode', 'HTML');
+      
+      const response = await fetch('/api/telegram/send-photo', {
+        method: 'POST',
+        body: formData
+      });
+      
+      const result = await response.json();
+      
+      if (result.ok) {
+        this._status('✅ Enviado a Telegram correctamente', 'ok');
+      } else {
+        this._status(`❌ Error: ${result.error || result.description || 'Desconocido'}`, 'err');
+      }
+    } catch (e) {
+      console.error('[Telegram] Send failed:', e);
+      this._status(`❌ Error de red: ${e.message}`, 'err');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '📤 Enviar por Telegram'; }
+    }
+  }
+
 
   /* Construcción ------------------------------------------------------ */
   _build() {
@@ -456,13 +533,14 @@ export class IgStoryComposer extends HTMLElement {
           <button class="btn" type="button" data-variant="promo3x2" hidden>Promo 3×2</button>
         </div>
         <label class="f">Descuento %<input type="number" min="0" max="90" value="0" data-role="off-input"></label>
+        <div class="row"><label class="f"><input type="checkbox" data-key="showContado"> Mostrar precio Efectivo</label></div>
         <p class="hint" data-role="price-preview" style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.45">Elegí un servicio: el servicio es el protagonista; el precio va abajo en menor tamaño y el detalle en chico.</p>
       </details>
 
       <details class="card"><summary>Estilo · cómo se ve la imagen</summary><div class="card-body">
         <p class="hint" style="margin:2px 0 0">Layout y tema del lienzo; independiente del servicio.</p>
         <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option><option value="servicio-precio">Servicio + precio</option></select></label>
-        <label class="f">Tema<select data-key="theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></label>
+        <label class="f">Tema<select data-key="theme"><option value="dark">Oscuro</option></select></label>
         <div class="row"><label class="f"><input type="checkbox" data-key="flow"> Degradado</label><label class="f"><input type="checkbox" data-key="grain"> Grano sutil</label><label class="f"><input type="checkbox" data-key="guides"> Ver zona segura</label></div>
       </div></details>
 
@@ -508,7 +586,8 @@ export class IgStoryComposer extends HTMLElement {
 
     <div class="row wraprow actions">
       <button class="btn primary" data-action="download">Descargar PNG</button>
-          <button class="btn" data-action="download-jpg">Descargar JPG (IG)</button>
+      <button class="btn" data-action="download-jpg">Descargar JPG (IG)</button>
+      <button class="btn" data-action="send-telegram">📤 Enviar por Telegram</button>
       <button class="btn sm" data-action="copy-config">Copiar config</button>
       <button class="btn sm" data-action="reset">Reset</button>
     </div>
@@ -620,6 +699,12 @@ export class IgStoryComposer extends HTMLElement {
     const syncServiceUI = (serviceId) => {
       const svc = SERVICIOS_ACTIVOS.find((x) => x.id === serviceId);
       if (promoBtn) promoBtn.hidden = serviceId !== 'horas-de-grabacion';
+      // Update "Total" button text per service
+      const totalBtn = root.querySelector('[data-variant="total"]');
+      if (totalBtn) {
+        if (serviceId === 'clases-de-produccion-musical') totalBtn.textContent = 'APRENDÉ A TOCAR, PRODUCIR, GRABAR Y MEZCLAR';
+        else totalBtn.textContent = 'AGENDA ABIERTA';
+      }
       return svc;
     };
     const applyOffer = (variant, serviceChanged = false) => {
@@ -743,6 +828,9 @@ export class IgStoryComposer extends HTMLElement {
     if (action === 'reset') {
       this.setConfig({ ...DEFAULT_COPY, image: '', logoScale: 100, overlay: 62, focusX: 50, focusY: 50, imageZoom: 100, imageBW: false, grain: true, guides: false, features: [], mode: 'cuota', useServiceImage: true, beatsCatalog: false });
       this._status('Valores restaurados', 'ok');
+    }
+    if (action === 'send-telegram') {
+      await this._sendToTelegram();
     }
     if (action === 'paste-image-url') {
       try {
@@ -1002,61 +1090,107 @@ export class IgStoryComposer extends HTMLElement {
     const safeTop = S(270);
     const safeBottom = h - S(350);
 
-    if (s.template === 'editorial') {
-      const py = S(980);
-      ctx.fillStyle = fade(ctx, 0, 0, W, 0, c0, c1, dark ? .9 : .94, dark ? .9 : .94, .58);
-      ctx.fillRect(0, py, W, h - py);
-      ctx.fillStyle = accent; ctx.fillRect(0, py, W, S(7));
-      this._drawBrand(ctx, S(90), safeTop, S(330), S(120), 'left');
-      ctx.fillStyle = accent; roundRect(ctx, S(90), py + S(60), S(66), S(8), 4); ctx.fill();
-      ctx.font = `700 ${S(28)}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = accent; ctx.fillText(s.web || '', S(90), py + S(130));
-      drawHandle(ctx, s.footer || '', W - S(90), safeTop + S(80), S(26), 'right', muted, 500);
+    // Shared glassmorphism style helpers
+    const glassFill = dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.055)';
+    const glassStroke = dark ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.12)';
+    const glassStrokeW = Math.max(1, S(1.5));
+    const txtColor = dark ? '#fafafa' : '#090909';
+    const mutedColor = dark ? '#a3a3a3' : '#737373';
+    const accentColor = dark ? '#ec4899' : '#ec4899';
 
+    // Glass pill button
+    const drawGlassPill = (ctx, text, x, y, maxW, fontSize, minSize, weight = 700) => {
+      const pf = fitText(ctx, text, maxW, 1, fontSize, minSize, weight);
+      ctx.font = `${weight} ${pf.size}px ${FONT}`;
+      const pillW = ctx.measureText(pf.lines[0] || '').width + S(44);
+      const pillH = S(48);
+      ctx.save();
+      ctx.shadowColor = dark ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.2)';
+      ctx.shadowBlur = S(18);
+      ctx.fillStyle = accentColor;
+      roundRect(ctx, x, y, pillW, pillH, pillH / 2); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = dark ? '#090909' : '#fafafa';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.font = `${weight} ${pf.size}px ${FONT}`;
+      ctx.fillText(pf.lines[0] || '', x + S(22), y + pillH / 2);
+      return pillH;
+    };
+
+    // Glass CTA button (full width clickable text)
+    const drawGlassCTA = (ctx, text, x, y, maxW) => {
+      const cf = fitText(ctx, text, maxW, 1, S(27), S(17), 600);
+      ctx.fillStyle = accentColor; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.font = `600 ${cf.size}px ${FONT}`;
+      ctx.fillText(cf.lines[0] || '', x, y);
+      // Subtle underline
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = S(2);
+      ctx.beginPath(); ctx.moveTo(x - cf.size * text.length * 0.2, y + S(6)); ctx.lineTo(x + cf.size * text.length * 0.2, y + S(6)); ctx.stroke();
+    };
+
+    if (s.template === 'editorial') {
+      // Dark glass background - no gradient bands
+      ctx.fillStyle = dark ? '#090909' : '#fafafa';
+      ctx.fillRect(0, 0, W, h);
+
+      this._drawBrand(ctx, S(90), safeTop, S(330), S(120), 'left');
+
+      // Headline
       const t = fitText(ctx, String(s.headline).toUpperCase(), S(890), 2, S(84), S(52), 800);
-      const headY = py + S(250);
-      ctx.fillStyle = txt; ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = S(18);
+      const headY = safeTop + S(180);
+      ctx.fillStyle = txtColor; ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = S(18);
       drawLines(ctx, t.lines, S(90), headY, t.size * 1.1, 'left');
       ctx.shadowBlur = 0;
-      if (s.promo) this._drawPromoStamp(ctx, W - S(90) - S(196), headY - t.size - S(110), s.promoText, accent, inverse, dark, S);
+      if (s.promo) this._drawPromoStamp(ctx, W - S(90) - S(196), headY - t.size - S(110), s.promoText, accentColor, dark ? '#090909' : '#fafafa', dark, S);
 
       const subY = headY + (t.lines.length - 1) * t.size * 1.1 + S(70);
       const st = fitText(ctx, s.subline, S(860), 2, S(32), S(24), 400);
-      ctx.fillStyle = muted; drawLines(ctx, st.lines, S(90), subY, st.size * 1.28, 'left');
+      ctx.fillStyle = mutedColor; drawLines(ctx, st.lines, S(90), subY, st.size * 1.28, 'left');
 
+      // Glass CTA as text (no ghost button)
       if (s.cta) {
-        ctx.font = `700 ${S(34)}px ${FONT}`;
-        const bw = ctx.measureText(s.cta).width + S(120), bh = S(80), by = safeBottom - S(80);
-        ctx.fillStyle = accent; roundRect(ctx, S(90), by, bw, bh, bh / 2); ctx.fill();
-        ctx.fillStyle = inverse; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(s.cta, S(90) + bw / 2, by + bh / 2);
-        if (s.linkArrow) this._drawArrow(ctx, S(90) + bw + S(26), by + bh / 2, accent, S);
+        const ctaY = safeBottom - S(64);
+        drawGlassCTA(ctx, `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`, W / 2, ctaY, S(850));
+      }
+
+      // Footer
+      drawHandle(ctx, s.footer || '', W - S(90), safeTop + S(80), S(26), 'right', mutedColor, 500);
+      if (s.web) {
+        ctx.fillStyle = mutedColor; ctx.font = `500 ${S(22)}px ${FONT}`;
+        ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(s.web, W - S(90), safeBottom + S(40));
       }
     }
 
     if (s.template === 'impacto') {
+      // Dark glass background
+      ctx.fillStyle = dark ? '#090909' : '#fafafa';
+      ctx.fillRect(0, 0, W, h);
+
       this._drawBrand(ctx, W / 2, safeTop + S(20), S(460), S(140), 'center');
+
       const t = fitText(ctx, String(s.headline).toUpperCase(), S(900), 3, S(116), S(64), 800);
       const headY = S(720);
-      ctx.fillStyle = txt; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = S(26);
+      ctx.fillStyle = txtColor; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = S(26);
       drawLines(ctx, t.lines, W / 2, headY, t.size * 1.1, 'center');
       ctx.shadowBlur = 0;
-      if (s.promo) this._drawPromoStamp(ctx, W - S(90) - S(196), headY - t.size - S(110), s.promoText, accent, inverse, dark, S);
+      if (s.promo) this._drawPromoStamp(ctx, W - S(90) - S(196), headY - t.size - S(110), s.promoText, accentColor, dark ? '#090909' : '#fafafa', dark, S);
+
       const subY = headY + (t.lines.length - 1) * t.size * 1.1 + S(70);
       const st = fitText(ctx, s.subline, S(850), 2, S(40), S(28), 400);
-      ctx.fillStyle = muted; drawLines(ctx, st.lines, W / 2, subY, st.size * 1.3, 'center');
+      ctx.fillStyle = mutedColor; drawLines(ctx, st.lines, W / 2, subY, st.size * 1.3, 'center');
+
+      // Glass CTA as text (no ghost button)
       if (s.cta) {
-        ctx.font = `700 ${S(38)}px ${FONT}`;
-        const bw = ctx.measureText(s.cta).width + S(120), bh = S(90), by = S(1320);
-        const bx = W / 2 - bw / 2;
-        ctx.fillStyle = accent; roundRect(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
-        ctx.fillStyle = inverse; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(s.cta, W / 2, by + bh / 2);
+        const ctaY = safeBottom - S(64);
+        drawGlassCTA(ctx, `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`, W / 2, ctaY, S(850));
       }
+
       const contact = [s.web, s.footer].filter(Boolean).join('  ·  ');
       if (contact) {
         const ct = fitText(ctx, contact, S(900), 1, S(28), S(22), 600);
-        drawHandle(ctx, s.footer || '', W / 2, S(1550), ct.size, 'center', muted, 600, s.web ? `${s.web}  ·  ` : '');
+        drawHandle(ctx, s.footer || '', W / 2, S(1550), ct.size, 'center', mutedColor, 600, s.web ? `${s.web}  ·  ` : '');
       }
     }
 
@@ -1089,8 +1223,11 @@ export class IgStoryComposer extends HTMLElement {
       // --- Badge superior (caption / promo / pago al contado / total) ---
       let badge = s.eyebrow;
       if (!badge) {
-        if (isTotal) badge = 'PRECIO TOTAL';
-        else if (isPromo) badge = s.promoText || 'PROMO 3×2 · 3 HORAS';
+        if (isTotal) {
+          const svcId = s.servicioId || '';
+          if (svcId === 'clases-de-produccion-musical') badge = 'APRENDÉ A TOCAR, PRODUCIR, GRABAR Y MEZCLAR';
+          else badge = 'AGENDA ABIERTA';
+        } else if (isPromo) badge = s.promoText || 'PROMO 3×2 · 3 HORAS';
         else if (s.promo || isContado) badge = s.promoText;
       }
       badge = String(badge || '').trim().toUpperCase();
@@ -1210,24 +1347,35 @@ export class IgStoryComposer extends HTMLElement {
           y = Math.max(rowY + S(46), showSave ? rowY - S(4) + cardH + S(8) : rowY + S(50));
           legal = 'Promo 3×2 · 3 horas por el precio de 2';
         } else if (!isContado) {
-          // Cuota o bono: píldora "N cuotas sin interés" + Total, fila contado y ahorro alineado.
+          // Cuota o bono: píldora "N cuotas sin interés" + Total, opcionalmente Efectivo alineado con tarjeta de ahorro.
           const pillH = drawIssuesPill(`${P.cuotas || 3} cuotas sin interés`, P.totalCuotas ? `(Total ${P.totalCuotas})` : '');
           yPill += pillH + S(28);
           const rowY = yPill;
-          if (P.contado) {
-            const cardX = W - padX - cardW;
-            const leftMaxW = showSave ? cardX - padX - S(28) : maxW;
+          const cardX = W - padX - cardW;
+          const leftMaxW = showSave ? cardX - padX - S(28) : maxW;
+          const refTxt = P.porSeparado
+            ? `Por separado ${P.porSeparado}`
+            : `Precio de lista ${P.totalCuotas}`;
+          
+          // Tarjeta de ahorro siempre a la derecha
+          if (showSave) drawSaveCard(cardX, rowY - S(4), cardW, cardH);
+          
+          // Efectivo solo si showContado está activado - lo ponemos pegado arriba de la tarjeta
+          if (s.showContado && P.contado) {
             const contText = `Efectivo ${P.contado}`;
             const cf = fitText(ctx, contText, leftMaxW, 1, S(38), S(24), 800);
-            ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+            // Posicionar el texto de efectivo justo encima de la tarjeta de ahorro
+            const contY = rowY - S(4) - S(44); // 44px arriba de la tarjeta
+            ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
             ctx.font = `800 ${cf.size}px ${FONT}`;
-            ctx.fillText(cf.lines[0] || '', padX, rowY);
-            const refTxt = P.porSeparado
-              ? `Por separado ${P.porSeparado}`
-              : `Precio de lista ${P.totalCuotas}`;
-            drawStrike(refTxt, padX, rowY + S(50), leftMaxW);
-            if (showSave) drawSaveCard(cardX, rowY - S(4), cardW, cardH);
-            y = Math.max(rowY + S(50) + S(34), showSave ? rowY - S(4) + cardH + S(8) : rowY + S(76));
+            ctx.fillText(cf.lines[0] || '', padX, contY);
+            // Referencia tachada encima del efectivo
+            drawStrike(refTxt, padX, contY - S(8), leftMaxW);
+            y = Math.max(contY + S(34), rowY - S(4) + cardH + S(8));
+          } else {
+            // Sin efectivo: solo referencia tachada arriba de la tarjeta
+            drawStrike(refTxt, padX, rowY - S(4) - S(24), leftMaxW);
+            y = rowY - S(4) + cardH + S(8);
           }
           legal = `CFTEA ${P.cft ?? 0}% · ${P.cuotas} cuotas sin interés`;
         } else {
@@ -1310,10 +1458,15 @@ export class IgStoryComposer extends HTMLElement {
           ctx.save();
           roundRect(ctx, bx, rowY, thumb, thumb, S(14)); ctx.clip();
           const img = b.img;
+          // Crop center square (cover), then draw slightly larger (1.05x) to hide any edge artifacts/black bars
           const ir = img.width / img.height;
           let sx = 0, sy = 0, sw = img.width, sh = img.height;
           if (ir > 1) { sw = sh = img.height; sx = (img.width - sw) / 2; } else { sw = sh = img.width; sy = (img.height - sh) / 2; }
-          ctx.drawImage(img, sx, sy, sw, sh, bx, rowY, thumb, thumb);
+          const zoom = 1.05;
+          const dw = thumb * zoom, dh = thumb * zoom;
+          const dx = bx - (dw - thumb) / 2;
+          const dy = rowY - (dh - thumb) / 2;
+          ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
           ctx.restore();
           ctx.strokeStyle = dark ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.14)';
           ctx.lineWidth = Math.max(1, S(1.5));
@@ -1338,29 +1491,30 @@ export class IgStoryComposer extends HTMLElement {
         ctx.fillText(s.web, W - padX, footY);
       }
     } else if (s.template === 'minimal') {
+      // Dark glass background
+      ctx.fillStyle = dark ? '#090909' : '#fafafa';
+      ctx.fillRect(0, 0, W, h);
+
       this._drawBrand(ctx, W - S(90), safeTop, S(320), S(110), 'right');
       const contact = [s.web, s.footer].filter(Boolean).join('  ·  ');
       if (contact) {
         const ct = fitText(ctx, contact, S(520), 1, S(26), S(20), 500);
-        drawHandle(ctx, s.footer || '', S(90), safeTop + S(55), ct.size, 'left', muted, 500, s.web ? `${s.web}  ·  ` : '');
+        drawHandle(ctx, s.footer || '', S(90), safeTop + S(55), ct.size, 'left', mutedColor, 500, s.web ? `${s.web}  ·  ` : '');
       }
       const t = fitText(ctx, String(s.headline).toUpperCase(), S(900), 3, S(92), S(54), 750);
       const headY = S(520);
-      ctx.fillStyle = txt; ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = S(16);
+      ctx.fillStyle = txtColor; ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = S(16);
       drawLines(ctx, t.lines, S(90), headY, t.size * 1.12, 'left');
       ctx.shadowBlur = 0;
-      if (s.promo) this._drawPromoStamp(ctx, S(90), headY - t.size - S(82), s.promoText, accent, inverse, dark, S);
+      if (s.promo) this._drawPromoStamp(ctx, S(90), headY - t.size - S(82), s.promoText, accentColor, dark ? '#090909' : '#fafafa', dark, S);
       const subY = headY + (t.lines.length - 1) * t.size * 1.12 + S(60);
       const st = fitText(ctx, s.subline, S(880), 3, S(36), S(26), 400);
-      ctx.fillStyle = muted; drawLines(ctx, st.lines, S(90), subY, st.size * 1.3, 'left');
-      ctx.fillStyle = accent; ctx.fillRect(S(90), safeBottom - S(170), S(160), S(7));
+      ctx.fillStyle = mutedColor; drawLines(ctx, st.lines, S(90), subY, st.size * 1.3, 'left');
+
+      // Glass CTA as text (no ghost button)
       if (s.cta) {
-        ctx.font = `700 ${S(36)}px ${FONT}`; ctx.fillStyle = txt; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(s.cta, S(90), safeBottom - S(75));
-        if (s.linkArrow) {
-          const cw = ctx.measureText(s.cta).width;
-          this._drawArrow(ctx, S(90) + cw + S(26), safeBottom - S(75), accent, S);
-        }
+        const ctaY = safeBottom - S(64);
+        drawGlassCTA(ctx, `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`, S(90) + S(400), ctaY, S(700));
       }
     }
   }

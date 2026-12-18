@@ -161,7 +161,8 @@ export function plantillaDe(post) {
     bonoIncluido: v === 'bono', beatsCatalog: Boolean(svc?.beatsCatalog),
     features: Array.isArray(svc?.desglose)
       ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
-      : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4) };
+      : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4),
+    servicioId: post.servicio || '' };
   if (!p) return out;
   const legal = `Efectivo ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
   out.template = 'servicio-precio';
