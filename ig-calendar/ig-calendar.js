@@ -70,40 +70,129 @@ export async function cargarServiciosDelBunker() {
   return 'config';
 }
 
-// [mes-día, título, texto, servicio, días de anticipo]
+// [mes-día, título, texto, servicio, días de anticipo, template, variante]
+// template: 'editorial' | 'servicio-precio' | 'canciones-grid' | 'impacto' | 'minimal'
+// variante: 'cuota' | 'total' | 'promo3x2'
 const FECHAS = [
-  ['01-23', 'Día Nacional del Músico', 'Feliz día a quienes hacen música.'],
-  ['02-12', 'San Valentín', 'Regalá una canción.'],
-  ['03-08', 'Vuelta a la facu', 'Estudiantes: una revisión extra en tu mezcla.', 'mezcla-y-master-grabacion'],
-  ['05-10', 'Hot Sale', 'Hot Sale en el estudio.', PACK, 7],
-  ['06-18', 'Día del Padre', 'Regalá una gift card de grabación.'],
-  ['06-30', 'Promo aguinaldo', 'Hasta el 7 de julio.', 'pack-completo'],
-  ['07-20', 'Día del Amigo', 'Vengan de a dos.', PACK, 5],
-  ['09-21', 'Día del Estudiante', 'Feliz primavera.'],
-  ['10-15', 'Día de la Madre', 'Regalá una canción dedicada.', 'pack-completo', 14],
-  ['11-01', 'Cyber Week', 'Cyber Week en el estudio.', PACK, 7],
-  ['11-26', 'Black Friday', 'Solo hoy.', 'mezcla', 3],
-  ['12-18', 'Gift cards de fin de año', 'Hasta el 24.', PACK],
-  ['12-27', 'Gracias', 'Gracias por confiar este año.'],
+  // ENERO
+  ['01-03', 'Año nuevo, beats nuevos', 'Primer beat de la semana: trap melódico para empezar el año.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-10', 'Beat de la semana #2', 'Drill oscuro con 808s pesados. Disponible para licencia.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-17', 'Clase: Fundamentos de mezcla', 'Tip rápido: gain staging antes de procesar. Video corto educativo.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['01-23', 'Día Nacional del Músico', 'Feliz día a quienes hacen música. ¡Gracias por confiar en El Búnker!', '', 0, 'editorial', 'cuota'],
+  ['01-24', 'Beat de la semana #3', 'Reggaetón pop con melodía pegadiza. Ideal para vocalistas.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-31', 'Resumen enero: Grid de lanzamientos', 'Todos los beats y canciones del mes en un grid.', '', 0, 'canciones-grid', 'cuota'],
+
+  // FEBRERO
+  ['02-07', 'Beat de la semana #4', 'Afrobeat moderno con percusión orgánica. 100% royalty-free.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['02-12', 'San Valentín', 'Regalá una canción hecha a medida. Gift cards disponibles.', 'pack-completo', 3, 'servicio-precio', 'total'],
+  ['02-14', 'Beat de la semana #5: Amor', 'R&B suave para dedicar. Melodía romántica, drums suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['02-21', 'Clase: Compresión vocal', 'Tip: ratio 3:1, attack rápido, release medio. Antes/después en video.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['02-28', 'Beat de la semana #6', 'House latino con groove infeccioso. Para DJ sets.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // MARZO
+  ['03-07', 'Beat de la semana #7', 'Jersey club rápido, energía alta. Para reels y TikTok.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['03-08', 'Vuelta a la facu', 'Estudiantes: 20% off en mezcla y master + grabación.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
+  ['03-14', 'Beat de la semana #8', 'Lo-fi chill para estudiar/trabajar. Samples de jazz.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['03-21', 'Clase: Mastering en home studio', 'Loudness standards: -14 LUFS integrado, -1 dB true peak.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['03-28', 'Beat de la semana #9', 'Phonk agresivo con cowbells. Estilo Memphis.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['03-31', 'Resumen marzo: Grid de lanzamientos', '9 beats nuevos + 2 clases. Todo en un grid visual.', '', 0, 'canciones-grid', 'cuota'],
+
+  // ABRIL
+  ['04-04', 'Beat de la semana #10', 'UK garage revival. 2-step drums, vocal chops.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['04-11', 'Beat de la semana #11', 'Trap sinfónico con orquesta. Épico para intros.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['04-18', 'Clase: Sidechain creativo', 'No solo kick-bass: sidechain a pads, reverbs, delays.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['04-25', 'Beat de la semana #12', 'Pop punk moderno. Guitarras distorsionadas + 808s.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['04-30', 'Resumen abril: Grid de lanzamientos', '4 beats + 1 clase. Grid visual para feed.', '', 0, 'canciones-grid', 'cuota'],
+
+  // MAYO
+  ['05-02', 'Beat de la semana #13', 'Drill melancólico. Piano triste + hi-hats rápidos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-09', 'Beat de la semana #14', 'Afro-house espiritual. Cantos en yoruba.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-10', 'Hot Sale', 'Hot Sale en el estudio: 30% off en packs completos.', PACK, 7, 'servicio-precio', 'total'],
+  ['05-16', 'Clase: Automatizaciones que cuentan historias', 'Volume rides, filter sweeps, panning automático.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['05-23', 'Beat de la semana #15', 'Reggaetón old school 2000s. Nostalgia pura.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-30', 'Beat de la semana #16', 'Hyperpop glitch. Vocales pitchadas, síntesis caótica.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-31', 'Resumen mayo: Grid de lanzamientos', '5 beats + 1 clase. Grid completo del mes.', '', 0, 'canciones-grid', 'cuota'],
+
+  // JUNIO
+  ['06-06', 'Beat de la semana #17', 'Boom bap clásico. Sampleo de jazz, drums crudos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['06-13', 'Beat de la semana #18', 'Future bass emotivo. Supersaws + vocal chops.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['06-18', 'Día del Padre', 'Regalá una gift card de grabación. Experiencia única.', PACK, 3, 'servicio-precio', 'total'],
+  ['06-20', 'Clase: Referencias y A/B testing', 'Cómo comparar tu mezcla con referencias pro.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['06-27', 'Beat de la semana #19', 'Latin trap con ritmo dembow. Flow automático.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['06-30', 'Promo aguinaldo', 'Hasta el 7 de julio: 3x2 en horas de grabación.', 'horas-de-grabacion', 3, 'servicio-precio', 'promo3x2'],
+  ['06-30', 'Resumen junio: Grid de lanzamientos', '4 beats + 1 clase + promo aguinaldo.', '', 0, 'canciones-grid', 'cuota'],
+
+  // JULIO
+  ['07-04', 'Beat de la semana #20', 'Synthwave retro. Arpegiadores, gated reverb.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['07-11', 'Beat de la semana #21', 'Drill UK estilo Central Cee. Flows veloces.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['07-18', 'Clase: EQ quirúrgico', 'Cortar antes de realzar. Frecuencias problemáticas.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['07-20', 'Día del Amigo', 'Vengan de a dos: 2x1 en beats personalizados.', PACK, 5, 'servicio-precio', 'cuota'],
+  ['07-25', 'Beat de la semana #22', 'Ambient cinemático. Texturas para scores.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['07-31', 'Resumen julio: Grid de lanzamientos', '4 beats + 1 clase + promo amigo.', '', 0, 'canciones-grid', 'cuota'],
+
+  // AGOSTO
+  ['08-01', 'Beat de la semana #23', 'Trap soul. Melodía emotiva, drums minimal.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['08-08', 'Beat de la semana #24', 'Dancehall moderno. Riddim contagioso.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['08-15', 'Clase: Distorsión creativa', 'Saturation, clipper, wavefolder. Color y carácter.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['08-22', 'Beat de la semana #25', 'Jersey club 2.0. Vocal stabs, kicks pesados.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['08-29', 'Beat de la semana #26', 'Lo-fi hip hop. Vinyl crackle, dusty drums.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['08-31', 'Resumen agosto: Grid de lanzamientos', '5 beats + 1 clase. Grid visual.', '', 0, 'canciones-grid', 'cuota'],
+
+  // SEPTIEMBRE
+  ['09-05', 'Beat de la semana #27', 'Phonk brasileño. Baile funk + trap.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['09-12', 'Beat de la semana #28', 'R&B alternativo. Harmónicas, grooves sueltos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['09-19', 'Clase: Reverbs y espacios', 'Pre-delay, decay, damping. Crear profundidad real.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['09-21', 'Día del Estudiante', 'Feliz primavera. 15% off en clases de producción.', 'clases-de-produccion-musical', 3, 'servicio-precio', 'promo3x2'],
+  ['09-26', 'Beat de la semana #29', 'Corridos tumbados. Guitarras acústicas + 808s.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['09-30', 'Resumen septiembre: Grid de lanzamientos', '4 beats + 1 clase + promo estudiante.', '', 0, 'canciones-grid', 'cuota'],
+
+  // OCTUBRE
+  ['10-03', 'Beat de la semana #30', 'Halloween trap. Sintetizadores siniestros.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['10-10', 'Beat de la semana #31', 'Afrobeat fusión. Amapiano log drums.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['10-15', 'Día de la Madre', 'Regalá una canción dedicada. Grabación + mezcla + master.', 'pack-completo', 14, 'servicio-precio', 'total'],
+  ['10-17', 'Clase: Preparar stems para mastering', 'Headroom, naming, buses. Checklist pro.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['10-24', 'Beat de la semana #32', 'Dark trap. Atmósfera densa, sub-bass.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['10-31', 'Beat Halloween especial', 'Edición limitada: beat terrorífico gratis con cualquier pack.', 'beat-personalizado', 0, 'impacto', 'cuota'],
+  ['10-31', 'Resumen octubre: Grid de lanzamientos', '5 beats + 1 clase + Halloween + Día Madre.', '', 0, 'canciones-grid', 'cuota'],
+
+  // NOVIEMBRE
+  ['11-01', 'Cyber Week', 'Cyber Week en el estudio: 40% off en todo.', PACK, 7, 'servicio-precio', 'total'],
+  ['11-07', 'Beat de la semana #33', 'Indie pop. Guitarras jangly, baterías suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['11-14', 'Beat de la semana #34', 'Melodic techno. Arpegios hipnóticos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['11-21', 'Clase: Marketing musical para productores', 'Playlist pitching, reels, TikTok, email list.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['11-26', 'Black Friday', 'Solo hoy: 50% off en beats + horas gratis.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
+  ['11-28', 'Beat de la semana #35', 'Navidad trap. Campanas, 808s, magia.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['11-30', 'Resumen noviembre: Grid de lanzamientos', '4 beats + 1 clase + Cyber Week + Black Friday.', '', 0, 'canciones-grid', 'cuota'],
+
+  // DICIEMBRE
+  ['12-05', 'Beat de la semana #36', 'Villancico trap. Festivo pero con flow.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['12-12', 'Beat de la semana #37', 'Año nuevo beat. Motivacional, épico.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['12-18', 'Gift cards de fin de año', 'Hasta el 24: gift cards con 20% extra.', PACK, 3, 'servicio-precio', 'total'],
+  ['12-19', 'Clase: Resumen 2025 + planning 2026', 'Lo que aprendimos, metas para el próximo año.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['12-24', 'Beat Navidad: Nochebuena', 'Especial familiar. Para compartir en historias.', 'beat-personalizado', 0, 'impacto', 'cuota'],
+  ['12-27', 'Gracias', 'Gracias por confiar este año. ¡Nos vemos en 2026!', '', 0, 'editorial', 'cuota'],
+  ['12-31', 'Resumen 2025 completo: Grid anual', '52 beats, 12 clases, 12 grids mensuales + especiales.', '', 0, 'canciones-grid', 'cuota'],
 ];
 
 function generar(year) {
   const out = [];
-  const add = (fecha, titulo, texto, servicio = '', tipo = 'fecha') => out.push({
+  const add = (fecha, titulo, texto, servicio = '', tipo = 'fecha', template = 'editorial', variante = 'cuota') => out.push({
     id: `${fecha}-${titulo}`, scheduled_at: `${fecha}T18:00:00-03:00`, tipo, titulo,
     caption: texto, servicio, off: 0, estado: 'borrador', media_url: '', ig_media_id: null,
+    template, variante,
   });
-  for (const [md, titulo, texto, servicio, antes] of FECHAS) {
-    add(`${year}-${md}`, titulo, texto, servicio);
+  for (const entry of FECHAS) {
+    const [md, titulo, texto, servicio, antes, template, variante] = entry;
+    add(`${year}-${md}`, titulo, texto, servicio, 'fecha', template, variante);
     if (antes) {
       const d = new Date(`${year}-${md}T12:00Z`);
       d.setUTCDate(d.getUTCDate() - antes);
-      add(d.toISOString().slice(0, 10), `Anticipo: ${titulo}`, `Se viene ${titulo}.`);
+      add(d.toISOString().slice(0, 10), `Anticipo: ${titulo}`, `Se viene ${titulo}.`, servicio, 'anticipo', template, variante);
     }
   }
   for (let m = 1; m <= 12; m++) {
     const dia = m === 11 ? '05' : '01';
-    add(`${year}-${String(m).padStart(2, '0')}-${dia}`, 'Agenda abierta', 'Abrimos la agenda del mes.', PACK, 'agenda');
+    add(`${year}-${String(m).padStart(2, '0')}-${dia}`, 'Agenda abierta', 'Abrimos la agenda del mes.', PACK, 'agenda', 'servicio-precio', 'cuota');
   }
   return out;
 }
@@ -146,6 +235,7 @@ export const VARIANTES = {
 export function plantillaDe(post) {
   const p = precioDe(post);
   const v = post.variante || 'cuota';
+  const tpl = post.template || 'editorial';
   const svc = SERVICIOS.find((x) => x.id === post.servicio);
   const base = svc?.template;
   // Pack: el desglose itemizado es el argumento de venta; va como features + línea de ahorro.
@@ -156,26 +246,29 @@ export function plantillaDe(post) {
     : '';
   // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
   const out = { headline: post.titulo, subline: post.caption, eyebrow: post.caption, cta: base?.cta || 'Reservá tu fecha',
-    promo: false, promoText: '', template: 'editorial', mode: v, precio: null, precioLine: '', keyword: base?.keyword || svc?.keyword || 'INFO',
-    bonoIncluido: v === 'bono', beatsCatalog: Boolean(svc?.beatsCatalog),
+    promo: false, promoText: '', template: tpl, mode: v, precio: null, precioLine: '', keyword: base?.keyword || svc?.keyword || 'INFO',
+    beatsCatalog: Boolean(svc?.beatsCatalog),
     features: Array.isArray(svc?.desglose)
       ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
       : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4),
     servicioId: post.servicio || '' };
   if (!p) return out;
   const legal = `Efectivo ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
-  out.template = 'servicio-precio';
-  out.headline = p.servicio;
-  out.cta = base?.cta || out.cta;
-  out.keyword = base?.keyword || svc?.keyword || (post.servicio === 'pack-completo' ? 'PACK' : 'INFO');
-  out.ctaText = svc?.template?.ctaText || '';
-  out.precio = {
-    cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado,
-    antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct, cft: p.cft,
-    porSeparado: totalIndividual ? formatearPrecio(totalIndividual) : '',
-    ahorroIndividual: totalIndividual ? formatearPrecio(ahorroPack) : '',
-    ahorroIndividualPct: totalIndividual ? (svc?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
-  };
+  // Respect the template from post (editorial, servicio-precio, canciones-grid, impacto, minimal)
+  out.template = tpl;
+  if (tpl === 'servicio-precio') {
+    out.headline = p.servicio;
+    out.cta = base?.cta || out.cta;
+    out.keyword = base?.keyword || svc?.keyword || (post.servicio === 'pack-completo' ? 'PACK' : 'INFO');
+    out.ctaText = svc?.template?.ctaText || '';
+    out.precio = {
+      cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado,
+      antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct, cft: p.cft,
+      porSeparado: totalIndividual ? formatearPrecio(totalIndividual) : '',
+      ahorroIndividual: totalIndividual ? formatearPrecio(ahorroPack) : '',
+      ahorroIndividualPct: totalIndividual ? (svc?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
+    };
+  }
   if (v === 'promo3x2') {
     const promo = svc?.promo3x2 || { horas: 3, precio: 45000, precioSinPromo: 67500, ahorro: 22500, ahorroPct: 33.3 };
     const k = 1 - (post.off || 0) / 100;
@@ -202,12 +295,6 @@ export function plantillaDe(post) {
     out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
     out.promo = false;
     out.promoText = 'PRECIO TOTAL';
-  } else if (v === 'promo3x2') {
-    out.mode = 'promo3x2';
-    out.precioLine = p.total;
-    out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
-    out.promo = true;
-    out.promoText = '3×2 · 3 HORAS';
   } else {
     // cuota (default)
     out.mode = 'cuota';
@@ -262,6 +349,11 @@ textarea{width:100%;box-sizing:border-box}
 .dia .puntos{position:absolute;bottom:6px;left:6px;right:6px;display:flex;gap:3px;flex-wrap:wrap;align-items:center}
 .punto{width:7px;height:7px;border-radius:50%;background:#ec4899}
 .punto.agenda{background:#5AA9FF}
+.punto.grid{background:#34d399}        /* canciones-grid: verde */
+.punto.impact{background:#f87171}       /* impacto: rojo */
+.punto.editorial{background:#a855f7}    /* editorial: púrpura */
+.punto.minimal{background:#fbbf24}      /* minimal: ámbar */
+.punto.agenda{background:#5AA9FF}       /* agenda: azul */
 .punto.mas{width:auto;height:auto;border-radius:6px;background:transparent;font-size:10px;color:#ec4899;font-weight:700}
 .overlay{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity .25s ease;overflow:hidden}
 .overlay.visible{opacity:1}
@@ -586,7 +678,15 @@ class IgCalendar extends HTMLElement {
       if (evs.length) {
         const puntos = h('div', { className: 'puntos' });
         for (const ev of evs.slice(0, 4)) {
-          puntos.appendChild(h('span', { className: `punto${ev.tipo === 'agenda' ? ' agenda' : ''}` }));
+          // Color del punto según template
+          const templateColor = 
+            ev.template === 'servicio-precio' ? '' :  // rosa/default
+            ev.template === 'canciones-grid' ? ' grid' :
+            ev.template === 'impacto' ? ' impact' :
+            ev.template === 'editorial' ? ' editorial' :
+            ev.template === 'minimal' ? ' minimal' : '';
+          const tipoClass = ev.tipo === 'agenda' ? ' agenda' : '';
+          puntos.appendChild(h('span', { className: `punto${templateColor}${tipoClass}` }));
         }
         if (evs.length > 4) puntos.appendChild(h('span', { className: 'punto mas', textContent: `+${evs.length - 4}` }));
         cell.appendChild(puntos);
