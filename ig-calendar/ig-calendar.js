@@ -566,6 +566,14 @@ class IgCalendar extends HTMLElement {
     }
   }
 
+  _toast(msg, isError = false) {
+    const el = document.createElement('div');
+    el.textContent = msg;
+    el.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:9999;padding:12px 20px;border-radius:10px;font-size:13px;font-weight:600;color:#fff;background:${isError ? '#f87171' : '#34d399'};box-shadow:0 8px 24px rgba(0,0,0,.5);animation:slideIn .2s ease`;
+    document.body.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; el.style.transition = '.2s'; setTimeout(() => el.remove(), 200); }, 2000);
+  }
+
   card(p) {
     const isCustom = p.tipo === 'custom';
     const cambiar = (patch) => { this.set_(p.id, patch); this.render(); };
@@ -581,9 +589,53 @@ class IgCalendar extends HTMLElement {
       onchange: (e) => cambiar({ [campo]: Number(e.target.value) || 0 }) }));
     const vista = plantillaDe(p);
     
+    // Template icon/color
+    const templateIcons = {
+      'servicio-precio': '💜',
+      'editorial': '🟣',
+      'canciones-grid': '🟢',
+      'impacto': '🔴',
+      'minimal': '🟠',
+      'agenda': '🔵',
+    };
+    const templateLabels = {
+      'servicio-precio': 'Servicio + Precio',
+      'editorial': 'Editorial',
+      'canciones-grid': 'Grid Canciones',
+      'impacto': 'Impacto',
+      'minimal': 'Minimal',
+      'agenda': 'Agenda',
+    };
+    const tplIcon = templateIcons[vista.template] || '📄';
+    const tplLabel = templateLabels[vista.template] || vista.template;
+    
+    // Quick copy actions
+    const copyConfig = () => {
+      const config = plantillaDe(p);
+      navigator.clipboard.writeText(JSON.stringify(config, null, 2))
+        .then(() => this._toast('Config JSON copiado'))
+        .catch(() => this._toast('Error copiando', true));
+    };
+    const copyCTA = () => {
+      const txt = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
+      navigator.clipboard.writeText(txt)
+        .then(() => this._toast('CTA copiado'))
+        .catch(() => this._toast('Error copiando', true));
+    };
+    const copyImagePrompt = () => {
+      // Generate a prompt for the image based on the event
+      const prompt = `Instagram story 9:16, ${vista.headline}, ${vista.subline || ''}, estilo ${vista.template}, blanco y negro, minimalista, espacio para texto`;
+      navigator.clipboard.writeText(prompt)
+        .then(() => this._toast('Prompt imagen copiado'))
+        .catch(() => this._toast('Error copiando', true));
+    };
+    
     const actions = [
       h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(p) }),
       h('button', { textContent: '⬇ Plantilla', onclick: () => this.descargarPlantilla(p) }),
+      h('button', { textContent: '📋 Config', onclick: copyConfig, title: 'Copiar config JSON al portapapeles' }),
+      h('button', { textContent: '📝 CTA', onclick: copyCTA, title: 'Copiar texto CTA' }),
+      h('button', { textContent: '🎨 Prompt', onclick: copyImagePrompt, title: 'Copiar prompt para imagen IA' }),
     ];
     
     if (isCustom) {
@@ -594,8 +646,75 @@ class IgCalendar extends HTMLElement {
       }));
     }
     
+    // Preview content based on template
+    const previewContent = [];
+    
+    // Template badge
+    previewContent.push(h('div', { className: 'preview-badge', style: 'display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1a1a1a;border-radius:8px;margin-bottom:8px;border:1px solid #333' },
+      h('span', { style: 'font-size:18px' }, tplIcon),
+      h('span', { style: 'font-weight:600;color:#ec4899' }, tplLabel),
+      h('span', { style: 'margin-left:auto;font-size:11px;color:#888' }, vista.mode || vista.template)
+    ));
+    
+    // Headline & Subline
+    if (vista.headline) {
+      previewContent.push(h('div', { style: 'font-weight:700;font-size:14px;margin-bottom:4px' }, vista.headline));
+    }
+    if (vista.subline) {
+      previewContent.push(h('div', { style: 'font-size:12px;color:#aaa;margin-bottom:8px' }, vista.subline));
+    }
+    
+    // CTA text
+    const ctaText = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
+    previewContent.push(h('div', { style: 'font-size:12px;color:#ec4899;font-weight:600;margin-bottom:8px;padding:6px 10px;background:rgba(236,72,153,.15);border-radius:6px' }, ctaText));
+    
+    // Price summary for servicio-precio
+    if (vista.template === 'servicio-precio' && vista.precio) {
+      const p = vista.precio;
+      if (vista.mode === 'promo3x2') {
+        previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
+          `💰 Promo 3×2: ${p.totalCuotas} (3 cuotas de ${p.cuota}) — Ahorrás ${p.ahorro} vs ${p.antes}`
+        ));
+      } else if (vista.mode === 'total') {
+        previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
+          `💰 Total: ${p.totalCuotas} (${p.cuotas} cuotas de ${p.cuota})`
+        ));
+      } else if (vista.mode === 'cuota') {
+        previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
+          `💰 ${p.cuotas} cuotas de ${p.cuota} = ${p.totalCuotas} | Efectivo ${p.contado} (ahorrás ${p.ahorro})`
+        ));
+      } else {
+        previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
+          `💰 ${p.cuota} × ${p.cuotas} | Total ${p.totalCuotas}`
+        ));
+      }
+    }
+    
+    // Grid info for canciones-grid
+    if (vista.template === 'canciones-grid') {
+      previewContent.push(h('div', { style: 'font-size:12px;color:#34d399;margin-bottom:8px' },
+        `📱 Grid: ${p.songsGridCount || 12} portadas × ${p.songsGridCols || 4} cols`
+      ));
+    }
+    
+    // Image prompt hint
+    previewContent.push(h('div', { style: 'font-size:11px;color:#666;margin-top:8px;padding-top:8px;border-top:1px solid #222' },
+      '💡 Usá botón "🎨 Prompt" para generar imagen con IA'
+    ));
+    
     return h('article', { className: p.tipo },
       h('strong', { textContent: p.titulo }),
+      
+      // PREVIEW SECTION
+      h('details', { open: true, style: 'margin-bottom:12px;padding:12px;background:#0d0d0f;border:1px solid #222;border-radius:10px' },
+        h('summary', { style: 'cursor:pointer;font-weight:600;font-size:12px;color:#ec4899;list-style:none;display:flex;align-items:center;gap:8px' },
+          h('span', { style: 'font-size:14px' }, '👁️'),
+          ' Preview rápido'
+        ),
+        h('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:4px' }, ...previewContent)
+      ),
+      
+      // EDIT FORM
       h('div', { className: 'row' },
         h('input', { type: 'datetime-local', ariaLabel: 'Fecha', value: p.scheduled_at.slice(0, 16),
           onchange: (e) => e.target.value && cambiar({ scheduled_at: `${e.target.value}:00-03:00` }) }),
