@@ -430,7 +430,7 @@
     .rc-actions {
       position: absolute;
       right: 10px;
-      bottom: 130px;
+      bottom: 160px;
       display: flex;
       flex-direction: column;
       gap: 18px;
@@ -465,12 +465,19 @@
       line-height: 1.1;
       text-align: center;
       padding: 4px 2px;
-      transition: background .18s, color .18s, border-color .18s;
+      transition: background .18s, color .18s, border-color .18s, transform .3s cubic-bezier(.2,.8,.2,1);
+      animation: rcSpeedSlideIn .4s cubic-bezier(.2,.8,.2,1) forwards;
+      opacity: 0;
+      transform: translateX(30px);
+    }
+    @keyframes rcSpeedSlideIn {
+      to { opacity: 1; transform: translateX(0); }
     }
     .rc-speed-sign .speed-main {
-      font-size: 12px;
-      font-weight: 700;
+      font-size: 15px;
+      font-weight: 800;
       line-height: 1;
+      letter-spacing: -0.5px;
     }
     .rc-speed .speed-sub {
       font-size: 9px;

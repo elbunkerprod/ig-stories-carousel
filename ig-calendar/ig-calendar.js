@@ -76,103 +76,81 @@ export async function cargarServiciosDelBunker() {
 // variante: 'cuota' | 'total' | 'promo3x2'
 const FECHAS = [
   // ENERO
-  ['01-03', 'Beat de la semana #1', 'Trap melódico. Armonías abiertas, 808s redondos, inicio de ciclo.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['01-10', 'Beat de la semana #2', 'Drill oscuro con 808s pesados. Disponible para licencia.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['01-17', 'Clase: Fundamentos de mezcla', 'Tip rápido: gain staging antes de procesar. Video corto educativo.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['01-23', 'Día Nacional del Músico', 'Feliz día a quienes hacen música. ¡Gracias por confiar en El Búnker!', '', 0, 'editorial', 'cuota'],
-  ['01-24', 'Beat de la semana #3', 'Reggaetón pop con melodía pegadiza. Ideal para vocalistas.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['01-31', 'Resumen enero: Grid de lanzamientos', 'Todos los beats y canciones del mes en un grid.', '', 0, 'canciones-grid', 'cuota'],
+  ['01-03', 'Beat de la semana #1', 'Trap melódico. Armonías abiertas, 808s redondos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-10', 'Beat de la semana #2', 'Drill oscuro. 808s pesados, licencia disponible.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-17', 'AGENDA ABIERTA', 'Abrimos agenda de enero. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['01-24', 'Beat de la semana #3', 'Reggaetón pop. Melodía pegadiza, ideal vocalistas.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-31', 'AGENDA ABIERTA', 'Cerramos enero. Últimos cupos del mes.', '', 0, 'servicio-precio', 'cuota'],
 
   // FEBRERO
-  ['02-07', 'Beat de la semana #4', 'Afrobeat moderno con percusión orgánica. 100% royalty-free.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['02-12', 'San Valentín', 'Regalá una canción hecha a medida. Gift cards disponibles.', 'pack-completo', 3, 'servicio-precio', 'total'],
+  ['02-07', 'Beat de la semana #4', 'Afrobeat moderno. Percusión orgánica, royalty-free.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['02-14', 'Beat de la semana #5', 'R&B contemporáneo. Armonías modernas, drums suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['02-21', 'Clase: Compresión vocal', 'Tip: ratio 3:1, attack rápido, release medio. Antes/después en video.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['02-28', 'Beat de la semana #6', 'House latino con groove infeccioso. Para DJ sets.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['02-21', 'AGENDA ABIERTA', 'Abrimos agenda de febrero. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['02-28', 'Beat de la semana #6', 'House latino. Groove infeccioso, para DJ sets.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
 
   // MARZO
-  ['03-07', 'Beat de la semana #7', 'Jersey club rápido, energía alta. Para reels y TikTok.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['03-08', 'Vuelta a la facu', 'Estudiantes: promo especial en mezcla y master + grabación.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
-  ['03-14', 'Beat de la semana #8', 'Lo-fi chill para estudiar/trabajar. Samples de jazz.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['03-21', 'Clase: Mastering en home studio', 'Loudness standards: -14 LUFS integrado, -1 dB true peak.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['03-28', 'Beat de la semana #9', 'Phonk agresivo con cowbells. Estilo Memphis.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['03-31', 'Resumen marzo: Grid de lanzamientos', '9 beats nuevos + 2 clases. Todo en un grid visual.', '', 0, 'canciones-grid', 'cuota'],
+  ['03-07', 'Beat de la semana #7', 'Jersey club rápido. Alta energía, para reels/TikTok.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['03-14', 'Beat de la semana #8', 'Lo-fi chill. Samples de jazz, para estudiar/trabajar.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['03-21', 'AGENDA ABIERTA', 'Abrimos agenda de marzo. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['03-28', 'Beat de la semana #9', 'Phonk agresivo. Cowbells, estilo Memphis.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
 
   // ABRIL
   ['04-04', 'Beat de la semana #10', 'UK garage revival. 2-step drums, vocal chops.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['04-11', 'Beat de la semana #11', 'Trap sinfónico con orquesta. Épico para intros.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['04-18', 'Clase: Sidechain creativo', 'No solo kick-bass: sidechain a pads, reverbs, delays.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['04-11', 'Beat de la semana #11', 'Trap sinfónico. Orquesta, épico para intros.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['04-18', 'AGENDA ABIERTA', 'Abrimos agenda de abril. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
   ['04-25', 'Beat de la semana #12', 'Pop punk moderno. Guitarras distorsionadas + 808s.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['04-30', 'Resumen abril: Grid de lanzamientos', '4 beats + 1 clase. Grid visual para feed.', '', 0, 'canciones-grid', 'cuota'],
 
   // MAYO
-  ['05-02', 'Beat de la semana #13', 'Drill melancólico. Piano triste + hi-hats rápidos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['05-09', 'Beat de la semana #14', 'Afro-house espiritual. Cantos en yoruba.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['05-10', 'Hot Sale', 'Hot Sale en el estudio: promo especial en packs completos.', PACK, 7, 'servicio-precio', 'total'],
-  ['05-16', 'Clase: Automatizaciones que cuentan historias', 'Volume rides, filter sweeps, panning automático.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['05-23', 'Beat de la semana #15', 'Reggaetón old school 2000s. Nostalgia pura.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-02', 'Beat de la semana #13', 'Drill melancólico. Piano triste, hi-hats rápidos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-09', 'Beat de la semana #14', 'Afro-house. Cantos en yoruba, espiritual.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-16', 'AGENDA ABIERTA', 'Abrimos agenda de mayo. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['05-23', 'Beat de la semana #15', 'Reggaetón old school. Nostalgia 2000s pura.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['05-30', 'Beat de la semana #16', 'Hyperpop glitch. Vocales pitchadas, síntesis caótica.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['05-31', 'Resumen mayo: Grid de lanzamientos', '5 beats + 1 clase. Grid completo del mes.', '', 0, 'canciones-grid', 'cuota'],
 
   // JUNIO
-  ['06-06', 'Beat de la semana #17', 'Boom bap clásico. Sampleo de jazz, drums crudos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['06-13', 'Beat de la semana #18', 'Future bass emotivo. Supersaws + vocal chops.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['06-18', 'Día del Padre', 'Regalá una gift card de grabación. Experiencia única.', PACK, 3, 'servicio-precio', 'total'],
-  ['06-20', 'Clase: Referencias y A/B testing', 'Cómo comparar tu mezcla con referencias pro.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['06-27', 'Beat de la semana #19', 'Latin trap con ritmo dembow. Flow automático.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['06-30', 'Promo aguinaldo', 'Hasta el 7 de julio: 3x2 en horas de grabación.', 'horas-de-grabacion', 3, 'servicio-precio', 'promo3x2'],
-  ['06-30', 'Resumen junio: Grid de lanzamientos', '4 beats + 1 clase + promo aguinaldo.', '', 0, 'canciones-grid', 'cuota'],
+  ['06-06', 'Beat de la semana #17', 'Boom bap clásico. Jazz sampleado, drums crudos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['06-13', 'Beat de la semana #18', 'Future bass emotivo. Supersaws, vocal chops.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['06-20', 'AGENDA ABIERTA', 'Abrimos agenda de junio. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['06-27', 'Beat de la semana #19', 'Latin trap dembow. Flow automático.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
 
   // JULIO
   ['07-04', 'Beat de la semana #20', 'Synthwave retro. Arpegiadores, gated reverb.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['07-11', 'Beat de la semana #21', 'Drill UK estilo Central Cee. Flows veloces.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['07-18', 'Clase: EQ quirúrgico', 'Cortar antes de realzar. Frecuencias problemáticas.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['07-20', 'Día del Amigo', 'Vengan de a dos: 2x1 en beats personalizados.', PACK, 5, 'servicio-precio', 'cuota'],
+  ['07-11', 'Beat de la semana #21', 'Drill UK. Flows veloces, estilo Central Cee.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['07-18', 'AGENDA ABIERTA', 'Abrimos agenda de julio. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
   ['07-25', 'Beat de la semana #22', 'Ambient cinemático. Texturas para scores.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['07-31', 'Resumen julio: Grid de lanzamientos', '4 beats + 1 clase + promo amigo.', '', 0, 'canciones-grid', 'cuota'],
 
   // AGOSTO
   ['08-01', 'Beat de la semana #23', 'Trap soul. Melodía emotiva, drums minimal.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['08-08', 'Beat de la semana #24', 'Dancehall moderno. Riddim contagioso.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['08-15', 'Clase: Distorsión creativa', 'Saturation, clipper, wavefolder. Color y carácter.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['08-15', 'AGENDA ABIERTA', 'Abrimos agenda de agosto. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
   ['08-22', 'Beat de la semana #25', 'Jersey club 2.0. Vocal stabs, kicks pesados.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['08-29', 'Beat de la semana #26', 'Lo-fi hip hop. Vinyl crackle, dusty drums.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['08-31', 'Resumen agosto: Grid de lanzamientos', '5 beats + 1 clase. Grid visual.', '', 0, 'canciones-grid', 'cuota'],
 
   // SEPTIEMBRE
   ['09-05', 'Beat de la semana #27', 'Phonk brasileño. Baile funk + trap.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['09-12', 'Beat de la semana #28', 'R&B alternativo. Harmónicas, grooves sueltos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['09-19', 'Clase: Reverbs y espacios', 'Pre-delay, decay, damping. Crear profundidad real.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['09-21', 'Día del Estudiante', 'Feliz primavera. Promo especial en clases de producción.', 'clases-de-produccion-musical', 3, 'servicio-precio', 'promo3x2'],
+  ['09-19', 'AGENDA ABIERTA', 'Abrimos agenda de septiembre. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
   ['09-26', 'Beat de la semana #29', 'Corridos tumbados. Guitarras acústicas + 808s.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['09-30', 'Resumen septiembre: Grid de lanzamientos', '4 beats + 1 clase + promo estudiante.', '', 0, 'canciones-grid', 'cuota'],
 
   // OCTUBRE
-  ['10-03', 'Beat de la semana #30', 'Dark trap atmosférico. Sintetizadores oscuros, sub-bass profundo.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['10-03', 'Beat de la semana #30', 'Dark trap. Sintetizadores oscuros, sub-bass profundo.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['10-10', 'Beat de la semana #31', 'Afrobeat fusión. Amapiano log drums.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['10-15', 'Día de la Madre', 'Regalá una canción dedicada. Grabación + mezcla + master.', 'pack-completo', 14, 'servicio-precio', 'total'],
-  ['10-17', 'Clase: Preparar stems para mastering', 'Headroom, naming, buses. Checklist pro.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
+  ['10-17', 'AGENDA ABIERTA', 'Abrimos agenda de octubre. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
   ['10-24', 'Beat de la semana #32', 'Dark trap. Atmósfera densa, sub-bass.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['10-31', 'Beat de la semana #31', 'Trap experimental. Diseño sonoro abstracto, texturas industriales.', 'beat-personalizado', 0, 'impacto', 'cuota'],
-  ['10-31', 'Resumen octubre: Grid de lanzamientos', '5 beats + 1 clase + promo estacional + Día Madre.', '', 0, 'canciones-grid', 'cuota'],
+  ['10-31', 'Beat de la semana #31', 'Trap experimental. Diseño sonoro abstracto.', 'beat-personalizado', 0, 'impacto', 'cuota'],
 
   // NOVIEMBRE
-  ['11-01', 'Cyber Week', 'Cyber Week en el estudio: promo especial en todo.', PACK, 7, 'servicio-precio', 'total'],
   ['11-07', 'Beat de la semana #33', 'Indie pop. Guitarras jangly, baterías suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['11-14', 'Beat de la semana #34', 'Melodic techno. Arpegios hipnóticos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['11-21', 'Clase: Marketing musical para productores', 'Playlist pitching, reels, TikTok, email list.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['11-26', 'Black Friday', 'Solo hoy: promo especial en beats + horas gratis.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
-  ['11-28', 'Beat de la semana #35', 'Trap melódico invernal. Pads cálidos, arpegios sutiles, 808s controlados.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['11-30', 'Resumen noviembre: Grid de lanzamientos', '4 beats + 1 clase + Cyber Week + Black Friday.', '', 0, 'canciones-grid', 'cuota'],
+  ['11-21', 'AGENDA ABIERTA', 'Abrimos agenda de noviembre. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['11-28', 'Beat de la semana #35', 'Trap melódico invernal. Pads cálidos, 808s controlados.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
 
   // DICIEMBRE
-  ['12-05', 'Beat de la semana #36', 'Trap minimalista. Espacio negativo, hi-hats precisos, sub-bass limpio.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['12-12', 'Beat de la semana #37', 'Trap progresivo. Estructura no lineal, cambios de tempo, narrativa sonora.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['12-18', 'Gift cards de fin de año', 'Hasta el 24: gift cards con bonus especial.', PACK, 3, 'servicio-precio', 'total'],
-  ['12-19', 'Clase: Resumen 2025 + planning 2026', 'Lo que aprendimos, metas para el próximo año.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['12-24', 'Beat de la semana #37', 'Ambient trap nocturno. Texturas evolutivas, field recordings, ritmo suspendido.', 'beat-personalizado', 0, 'impacto', 'cuota'],
-  ['12-27', 'Gracias', 'Gracias por confiar este año. ¡Nos vemos en 2026!', '', 0, 'editorial', 'cuota'],
-  ['12-31', 'Resumen 2025 completo: Grid anual', '52 beats, 12 clases, 12 grids mensuales + especiales.', '', 0, 'canciones-grid', 'cuota'],
+  ['12-05', 'Beat de la semana #36', 'Trap minimalista. Espacio negativo, hi-hats precisos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['12-12', 'Beat de la semana #37', 'Trap progresivo. Estructura no lineal, narrativa sonora.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['12-19', 'AGENDA ABIERTA', 'Abrimos agenda de diciembre. Últimos cupos del año.', '', 0, 'servicio-precio', 'cuota'],
+  ['12-24', 'Beat de la semana #38', 'Ambient trap nocturno. Texturas, field recordings.', 'beat-personalizado', 0, 'impacto', 'cuota'],
+  ['12-31', 'Gracias', 'Gracias por confiar este año. ¡Nos vemos en 2026!', '', 0, 'editorial', 'cuota'],
 ];
 
 function generar(year) {
@@ -780,14 +758,20 @@ class IgCalendar extends HTMLElement {
       }));
     }
 
-    // Placeholder for real preview (will load async)
+    // Placeholder for real preview (will load async) - COLLAPSED by default
     const previewContainerId = `preview-${p.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
-    const previewContainer = h('div', { style: 'margin-bottom:12px;text-align:center' },
-      h('div', {
-        id: previewContainerId,
-        style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px;max-width:100%'
-      }, 'Generando preview real...'),
-      h('div', { style: 'margin-top:6px;font-size:11px;color:#666' }, '⏳ Cargando preview real...')
+    const previewContainer = h('details', { style: 'margin-bottom:12px;text-align:center' },
+      h('summary', { style: 'cursor:pointer;padding:8px 12px;background:rgba(236,72,153,.1);border:1px solid rgba(236,72,153,.3);border-radius:6px;font-size:11px;color:#ec4899;font-weight:600;display:flex;align-items:center;gap:8px;justify-content:center' },
+        h('span', { style: 'font-size:14px' }, '👁️'),
+        ' Ver preview real (click para expandir)'
+      ),
+      h('div', { style: 'margin-top:8px;text-align:center' },
+        h('div', {
+          id: previewContainerId,
+          style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px;max-width:100%'
+        }, 'Generando preview real...'),
+        h('div', { style: 'margin-top:6px;font-size:11px;color:#666' }, '⏳ Cargando preview real...')
+      )
     );
 
     // Load real preview async
