@@ -117,8 +117,12 @@ export function precioDe(post) {
   const c = Math.round(contado * k), q = Math.round((totalCuotas * k) / cuotas);
   const f = (v) => formatearPrecio(v, moneda);
   // CFTEA contra el precio de lista (cuotas sin interés); el descuento de contado no es financing.
+  const total = q * cuotas;
+  const ahorro = Math.max(0, total - c);
+  const ahorroPct = total ? Math.round((ahorro / total) * 100) : 0;
   return { servicio: s.nombre, off: post.off || 0, cuotas, antes: f(contado), contado: f(c),
-    cuota: f(q), total: f(q * cuotas), cft: cftea(Math.round(totalCuotas * k), q, cuotas) };
+    cuota: f(q), total: f(total), ahorro: f(ahorro), ahorroPct,
+    cft: cftea(Math.round(totalCuotas * k), q, cuotas) };
 }
 
 export const VARIANTES = {
@@ -141,7 +145,7 @@ export function plantillaDe(post) {
     : '';
   // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
   const out = { headline: post.titulo, subline: post.caption, cta: base?.cta || 'Escribinos',
-    promo: false, promoText: '', template: 'editorial', precio: p, precioLine: '',
+    promo: false, promoText: '', template: 'editorial', precio: null, precioLine: '', keyword: 'INFO',
     features: Array.isArray(svc?.desglose)
       ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
       : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4) };
@@ -150,6 +154,11 @@ export function plantillaDe(post) {
   out.template = 'servicio-precio';
   out.headline = p.servicio;
   out.cta = base?.cta || out.cta;
+  out.keyword = base?.keyword || svc?.keyword || 'INFO';
+  out.precio = {
+    cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado,
+    antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct,
+  };
   if (v === 'cuota') {
     out.precioLine = `${p.cuota} × ${p.cuotas}`;
     out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');

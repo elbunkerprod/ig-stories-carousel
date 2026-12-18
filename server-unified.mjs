@@ -1388,7 +1388,7 @@ async function route(request, response) {
   // Simulador de Instagram (SPA estática en simulador-dist/ con assets relativos).
   // Redirect a /simulador/ para que las rutas relativas ./assets/… y covers/… resuelvan bien.
   if (pathname === "/simulador") {
-    response.writeHead(301, { location: "/simulador/" });
+    response.writeHead(302, { location: `/simulador/${url.search}` });
     return response.end();
   }
   if (pathname.startsWith("/simulador/")) {

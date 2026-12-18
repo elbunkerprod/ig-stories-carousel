@@ -78,18 +78,18 @@ const ASPECTS = {
     // Bio arriba del waveform; bloque MP debajo, todo dentro de zona segura (≤1500)
     bioTop: 950,
     bioSize: 20,
-    mpPointsTop: 1450,  // DEBAJO del botón MP (mpTop: 1330 + btnHeight 100 + gap)
-    mpPointSize: 20,
-    mpPointGap: 30,
-    mpTop: 1330,
+    mpPointsTop: 1436,  // DEBAJO del botón MP y de "Pago seguro"
+    mpPointSize: 17,
+    mpPointGap: 24,
+    mpTop: 1298,
     mpBtnWidth: 720,
-    mpBtnHeight: 100,
+    mpBtnHeight: 84,
     mpBtnRadius: 12,
-    mpTextSize: 30,
-    mpLogoHeight: 44,
+    mpTextSize: 28,
+    mpLogoHeight: 40,
     mpGap: 24,
-    mpLockSize: 24,
-    mpSafeGap: 30,
+    mpLockSize: 22,
+    mpSafeGap: 18,
   },
   "4:5": {
     W: 1080,
@@ -131,10 +131,10 @@ const ASPECTS = {
     muteY: 880,         // más abajo del play/pause (era 850)
     bioTop: 615,
     bioSize: 16,
-    mpPointsTop: 1040,  // DEBAJO del botón MP (mpTop: 925 + btnHeight 92 + gap)
-    mpPointSize: 17,
-    mpPointGap: 26,
-    mpTop: 925,
+    mpPointsTop: 1034,  // DEBAJO del botón MP y de "Pago seguro"
+    mpPointSize: 16,
+    mpPointGap: 20,
+    mpTop: 890,
     mpBtnWidth: 760,
     mpBtnHeight: 92,
     mpBtnRadius: 12,
@@ -142,7 +142,7 @@ const ASPECTS = {
     mpLogoHeight: 40,
     mpGap: 24,
     mpLockSize: 22,
-    mpSafeGap: 16,
+    mpSafeGap: 14,
   },
 };
 

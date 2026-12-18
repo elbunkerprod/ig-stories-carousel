@@ -1,23 +1,23 @@
 /* El Búnker Tools — Service Worker (root scope)
  * Estrategias:
- *  - Precache de assets base (manifest, iconos, favicon)
- *  - Navegación: network-first con fallback a /pwa/offline.html
- *  - Assets estáticos same-origin: stale-while-revalidate
- *  - /api/*: solo red, sin caché
+ *  - Navegación y código (HTML/JS/CSS/JSON): network-first con fallback a caché.
+ *  - Assets estáticos (imágenes/fuentes): stale-while-revalidate.
+ *  - /api/*: solo red, nunca caché.
  */
 'use strict';
 
-const CACHE_NAME = 'el-bunker-tools-v1';
+const CACHE_NAME = 'el-bunker-tools-v2';
 const OFFLINE_URL = '/pwa/offline.html';
-
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
+  '/pwa/offline.html',
   '/pwa/icons/icon-512.png',
   '/pwa/icons/icon-192.png',
   '/favicon.ico',
 ];
 
-const STATIC_EXT = /\.(?:js|css|woff2?|ttf|otf|eot|png|jpe?g|gif|webp|avif|svg|ico)$/i;
+const CODE_EXT = /\.(?:js|mjs|css|json|webmanifest|html?)$/i;
+const STATIC_EXT = /\.(?:woff2?|ttf|otf|eot|png|jpe?g|gif|webp|avif|svg|ico)$/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -44,7 +44,6 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
@@ -52,30 +51,41 @@ self.addEventListener('fetch', (event) => {
   // API: solo red, nunca caché
   if (url.pathname.startsWith('/api/')) return;
 
-  // Navegaciones: network-first con fallback offline
-  if (request.mode === 'navigate') {
+  const sameOrigin = url.origin === self.location.origin;
+  const isNavigate = request.mode === 'navigate';
+  const isCode = sameOrigin && CODE_EXT.test(url.pathname);
+
+  // HTML y código: network-first para que los deploys se vean al instante.
+  if (isNavigate || isCode) {
     event.respondWith(
-      fetch(request).catch(() =>
-        caches.match(OFFLINE_URL).then((cached) => cached || caches.match('/'))
-      )
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match(request).then((cached) => {
+            if (cached) return cached;
+            if (isNavigate) return caches.match(OFFLINE_URL).then((off) => off || Response.error());
+            return Response.error();
+          })
+        )
     );
     return;
   }
 
-  // Assets estáticos same-origin: stale-while-revalidate
-  const sameOrigin = url.origin === self.location.origin;
-  const isStatic = STATIC_EXT.test(url.pathname);
-
-  if (!sameOrigin || !isStatic) return;
+  // Imágenes/fuentes: stale-while-revalidate.
+  if (!sameOrigin || !STATIC_EXT.test(url.pathname)) return;
 
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(request).then((cached) => {
         const network = fetch(request)
           .then((response) => {
-            if (response && response.ok) {
-              cache.put(request, response.clone());
-            }
+            if (response && response.ok) cache.put(request, response.clone());
             return response;
           })
           .catch(() => cached);

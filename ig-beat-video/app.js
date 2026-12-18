@@ -510,7 +510,7 @@ function bindEvents() {
       title: beat.title,
       kind: 'reel',
     });
-    window.open(`/simulador?${params.toString()}`, '_blank');
+    window.open(`/simulador/?${params.toString()}`, '_blank');
   });
 
   const rcSpeed = $("#rcSpeed");
