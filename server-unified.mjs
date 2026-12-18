@@ -18,7 +18,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { getBeats } from "./lib/b2.mjs";
+import { getBeatsCatalog, normalizeBeat as normalizeApiBeat } from "./lib/elbunker-api.mjs";
 import { SERVICIOS, generarTextoPrecios } from "./ig-story/services.config.js";
 
 // --- Servicios desde Neon DB (con fallback a services.config.js) ---
@@ -641,22 +641,31 @@ async function listBeats(query = "", { force = false } = {}) {
     if (cached) return cached;
   }
 
-  // 1) Base de datos: fuente completa y fresca (el scraping solo trae la página 1)
+  // 1) El Búnker API (fuente principal con API key)
+  try {
+    const { getBeatsCatalog } = await import("./lib/elbunker-api.mjs");
+    const apiResult = await getBeatsCatalog({ 
+      published: true, 
+      limit: 100,
+      search: cleanQuery || undefined 
+    });
+    const beats = (apiResult.beats || []).map(normalizeApiBeat).filter((beat) => beat.slug);
+    if (beats.length) {
+      const value = { beats, siteUrl: siteBase(), query: cleanQuery, source: "elbunker-api" };
+      cacheSet(cacheKey, value);
+      return value;
+    }
+  } catch (e) {
+    console.warn("[beats] El Búnker API falló:", e.message);
+  }
+
+  // 2) Base de datos: fallback
   if (!cleanQuery) {
     const db = await listBeatsFromDb();
     if (db?.length) {
       const value = { beats: db, siteUrl: siteBase(), query: "", source: "db" };
       cacheSet(cacheKey, value);
       return value;
-    }
-    // 2) Caché B2 (persistente entre deploys; se usa si la DB no responde)
-    if (!force) {
-      const b2 = await getBeats();
-      if (b2?.beats?.length) {
-        const value = { beats: b2.beats, siteUrl: siteBase(), query: "", source: "b2" };
-        cacheSet(cacheKey, value);
-        return value;
-      }
     }
   }
 
@@ -1557,6 +1566,46 @@ async function route(request, response) {
       });
     } catch (error) {
       return sendError(response, error.statusCode ?? 502, error.message);
+    }
+  }
+
+  // El Búnker API endpoints (using API key from elbunkerprod-juan)
+  if (pathname === "/api/elbunker/beats" && request.method === "GET") {
+    try {
+      const { getBeatsCatalog } = await import("./lib/elbunker-api.mjs");
+      const result = await getBeatsCatalog({
+        published: true,
+        limit: parseInt(url.searchParams.get("limit")) || 50,
+        offset: parseInt(url.searchParams.get("offset")) || 0,
+        search: url.searchParams.get("q") || undefined,
+      });
+      return sendJson(response, 200, result);
+    } catch (error) {
+      return sendError(response, 502, error.message ?? "No se pudo leer catálogo de beats.");
+    }
+  }
+
+  if (pathname === "/api/elbunker/songs" && request.method === "GET") {
+    try {
+      const { getSongsCatalog } = await import("./lib/elbunker-api.mjs");
+      const result = await getSongsCatalog({
+        published: true,
+        limit: parseInt(url.searchParams.get("limit")) || 50,
+        offset: parseInt(url.searchParams.get("offset")) || 0,
+      });
+      return sendJson(response, 200, result);
+    } catch (error) {
+      return sendError(response, 502, error.message ?? "No se pudo leer catálogo de canciones.");
+    }
+  }
+
+  if (pathname === "/api/elbunker/services" && request.method === "GET") {
+    try {
+      const { getServicesCatalog } = await import("./lib/elbunker-api.mjs");
+      const result = await getServicesCatalog({ published: true });
+      return sendJson(response, 200, result);
+    } catch (error) {
+      return sendError(response, 502, error.message ?? "No se pudo leer catálogo de servicios.");
     }
   }
 

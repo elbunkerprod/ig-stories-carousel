@@ -355,7 +355,7 @@ export class IgStoryComposer extends HTMLElement {
       useServiceImage: true,
       beatsCatalog: false,
     };
-    this._assets = { image: null, beats: [] };
+    this._assets = { image: null, beats: [], songsGrid: [] };
     this._beatsPromise = null;
     this._grain = null;
     this._timer = null;
@@ -618,7 +618,7 @@ export class IgStoryComposer extends HTMLElement {
 
     <details class="card"><summary>Estilo · cómo se ve la imagen</summary><div class="card-body">
         <p class="hint" style="margin:2px 0 0">Layout y tema del lienzo; independiente del servicio.</p>
-        <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option><option value="servicio-precio">Servicio + precio</option></select></label>
+        <label class="f">Layout<select data-key="template"><option value="editorial">Editorial</option><option value="impacto">Impacto</option><option value="minimal">Minimal</option><option value="servicio-precio">Servicio + precio</option><option value="canciones-grid">Grid de canciones</option></select></label>
         <label class="f">Tema<select data-key="theme"><option value="dark">Oscuro</option></select></label>
         <div class="row"><label class="f"><input type="checkbox" data-key="flow"> Degradado</label><label class="f"><input type="checkbox" data-key="grain"> Grano sutil</label><label class="f"><input type="checkbox" data-key="guides"> Ver zona segura</label></div>
       </div></details>
@@ -646,6 +646,17 @@ export class IgStoryComposer extends HTMLElement {
       <label class="f">Texto del cartelito<input type="text" data-key="promoText" placeholder="3x2"></label>
       <div class="row"><label class="f"><input type="checkbox" data-key="beatsCatalog"> Mostrar catálogo "Ver beats en www.elbunker.com.ar" con miniaturas</label></div>
       <div class="row"><label class="f"><input type="checkbox" data-key="linkArrow"> Flecha saliendo del botón</label></div>
+      
+      <details class="card"><summary>Grid de canciones (template: canciones-grid)</summary><div class="card-body">
+        <p class="hint" style="margin:2px 0 0">Muestra portadas de canciones desde /api/elbunker/songs</p>
+        <div class="row"><label class="f"><input type="checkbox" data-key="songsGrid"> Activar grid de canciones</label></div>
+        <label class="f">Título del grid<input type="text" data-key="songsGridTitle" placeholder="Nuestra música"></label>
+        <label class="f">Subtítulo<input type="text" data-key="songsGridSubtitle" placeholder="Todos los lanzamientos"></label>
+        <label class="f">Cantidad de portadas<input type="number" data-key="songsGridCount" min="4" max="20" value="12"></label>
+        <label class="f">Columnas<input type="number" data-key="songsGridCols" min="2" max="5" value="4"></label>
+        <div class="row"><label class="f"><input type="checkbox" data-key="songsGridShowTitle"> Mostrar título en cada portada</label></div>
+        <div class="row"><label class="f"><input type="checkbox" data-key="songsGridClickable"> Portadas clickeables (abren en Spotify/web)</label></div>
+      </div></details>
     </div></details>
 
     <details class="card" open><summary>Imagen de fondo</summary><div class="card-body">
@@ -882,6 +893,31 @@ export class IgStoryComposer extends HTMLElement {
     return this._beatsPromise;
   }
 
+  async _loadSongsGrid() {
+    if (this._songsGridPromise || this._assets.songsGrid?.length) return this._songsGridPromise;
+    this._songsGridPromise = (async () => {
+      try {
+        const r = await fetch('/api/elbunker/songs?published=true&limit=50', { cache: 'no-store' });
+        const data = await r.json();
+        const list = Array.isArray(data?.songs) ? data.songs.slice(0, 20) : [];
+        const loaded = await Promise.allSettled(list.map(async (s) => {
+          let src = s.coverUrl || s.cover_url || '';
+          if (!src && s.coverPath) {
+            src = `/api/cover?src=${encodeURIComponent(s.coverPath)}&w=400&q=80`;
+          }
+          if (!src) return null;
+          const img = await loadImage(src);
+          return { img, title: s.title || s.name || '', slug: s.slug || '', artist: s.artist || '' };
+        }));
+        this._assets.songsGrid = loaded.filter((x) => x.status === 'fulfilled' && x.value).map((x) => x.value);
+        this._render();
+      } catch {
+        this._assets.songsGrid = [];
+      }
+    })();
+    return this._songsGridPromise;
+  }
+
   _onInput(e) {
     const key = e.target.dataset.key;
     if (!key) return;
@@ -895,6 +931,7 @@ export class IgStoryComposer extends HTMLElement {
     if (key === 'guides') this.refs.guides.classList.toggle('on', !!value);
     if (key === 'ratio') this.refs.frame.style.aspectRatio = value === '4:5' ? '4 / 5' : '9 / 16';
     if (key === 'beatsCatalog' && value) this._loadBeats();
+    if (key === 'songsGrid' && value) this._loadSongsGrid();
     clearTimeout(this._timer);
     this._timer = setTimeout(() => { this._render(); this._emit(); }, 60);
   }
@@ -1575,6 +1612,109 @@ export class IgStoryComposer extends HTMLElement {
         const ctaY = safeBottom - S(64);
         const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
         drawGlassCTA(ctx, ctaText, S(90) + S(400), ctaY, S(700));
+      }
+    } else if (s.template === 'canciones-grid') {
+      // Grid de canciones (portadas de lanzamientos)
+      if (!s.songsGrid) return;
+
+      // Dark background
+      ctx.fillStyle = dark ? '#090909' : '#fafafa';
+      ctx.fillRect(0, 0, W, h);
+
+      // Brand
+      this._drawBrand(ctx, S(90), safeTop, S(330), S(110), 'left');
+
+      // Grid title
+      if (s.songsGridTitle) {
+        const t = fitText(ctx, String(s.songsGridTitle).toUpperCase(), S(850), 1, S(64), S(36), 800);
+        const titleY = safeTop + S(150);
+        ctx.fillStyle = txtColor; ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = S(16);
+        drawLines(ctx, t.lines, S(90), titleY, t.size * 1.1, 'left');
+        ctx.shadowBlur = 0;
+      }
+
+      // Grid subtitle
+      if (s.songsGridSubtitle) {
+        const st = fitText(ctx, s.songsGridSubtitle, S(850), 1, S(28), S(20), 400);
+        const subY = safeTop + S(220);
+        ctx.fillStyle = mutedColor; drawLines(ctx, st.lines, S(90), subY, st.size * 1.3, 'left');
+      }
+
+      // Fetch songs if not already loaded
+      if (!this._songsGridPromise) {
+        this._songsGridPromise = this._loadSongsGrid();
+      }
+      const songs = this._assets.songsGrid || [];
+
+      if (songs.length > 0) {
+        const count = Math.min(s.songsGridCount || 12, songs.length);
+        const cols = Math.min(s.songsGridCols || 4, 5);
+        const rows = Math.ceil(count / cols);
+        const gap = S(16);
+        const thumb = Math.floor((W - S(90) * 2 - gap * (cols - 1)) / cols);
+        const startX = S(90);
+        const startY = safeTop + S(270);
+
+        for (let i = 0; i < count; i++) {
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const x = startX + col * (thumb + gap);
+          const y = startY + row * (thumb + gap + (s.songsGridShowTitle ? S(32) : 0));
+          const song = songs[i];
+
+          ctx.save();
+          roundRect(ctx, x, y, thumb, thumb, S(12)); ctx.clip();
+          
+          if (song.img) {
+            const img = song.img;
+            const ir = img.width / img.height;
+            let sx = 0, sy = 0, sw = img.width, sh = img.height;
+            if (ir > 1) { sw = sh = img.height; sx = (img.width - sw) / 2; } 
+            else { sw = sh = img.width; sy = (img.height - sh) / 2; }
+            const zoom = 1.05;
+            const dw = thumb * zoom, dh = thumb * zoom;
+            const dx = x - (dw - thumb) / 2;
+            const dy = y - (dh - thumb) / 2;
+            ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+          } else {
+            // Placeholder
+            ctx.fillStyle = dark ? '#1a1a1a' : '#e5e5e5';
+            ctx.fillRect(x, y, thumb, thumb);
+          }
+          ctx.restore();
+
+          // Border
+          ctx.strokeStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.1)';
+          ctx.lineWidth = Math.max(1, S(1));
+          roundRect(ctx, x, y, thumb, thumb, S(12)); ctx.stroke();
+
+          // Title under thumbnail
+          if (s.songsGridShowTitle && song.title) {
+            const tt = fitText(ctx, song.title, thumb - S(8), 1, S(13), S(10), 500);
+            ctx.fillStyle = mutedColor; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            ctx.font = `500 ${tt.size}px ${FONT}`;
+            ctx.fillText(tt.lines[0] || '', x + thumb / 2, y + thumb + S(6));
+          }
+        }
+      } else {
+        // Loading/empty state
+        ctx.fillStyle = mutedColor; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `500 ${S(24)}px ${FONT}`;
+        ctx.fillText('Cargando canciones...', W / 2, h / 2);
+      }
+
+      // CTA
+      if (s.cta) {
+        const ctaY = safeBottom - S(64);
+        const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
+        drawGlassCTA(ctx, ctaText, W / 2, ctaY, S(850));
+      }
+
+      // Footer
+      if (s.web) {
+        ctx.fillStyle = mutedColor; ctx.font = `500 ${S(22)}px ${FONT}`;
+        ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(s.web, W - S(90), safeBottom + S(40));
       }
     }
   }
