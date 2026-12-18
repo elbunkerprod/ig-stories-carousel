@@ -11,15 +11,27 @@ let swRegistration = null;
 
 // ---------- Service worker ----------
 
+let reloadingForUpdate = false;
+
 async function registerSW() {
   if (!('serviceWorker' in navigator)) return null;
   if (location.protocol === 'file:') return null;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloadingForUpdate) return;
+    reloadingForUpdate = true;
+    window.location.reload();
+  });
   try {
     const registration = await navigator.serviceWorker.register(SW_PATH, {
       scope: '/',
       type: 'module',
     });
     swRegistration = registration;
+    if (registration.waiting) registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    registration.update?.().catch(() => {});
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') registration.update?.().catch(() => {});
+    });
     return registration;
   } catch (err) {
     console.warn('[BunkerPWA] Service worker registration failed:', err);
