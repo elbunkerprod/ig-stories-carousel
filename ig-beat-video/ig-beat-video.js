@@ -765,7 +765,7 @@ export class BeatVideoComposer extends HTMLElement {
 
   // Hit test methods for new controls
   _hitTestPlay(x,y){const L=this.layout;const cx=L.W/2;const cy=L.playY??L.padCenterY;const r=L.playY?44:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
-  _hitTestSpeed(x,y){const L=this.layout;const cx=L.speedX??L.padRightX;const cy=L.speedY??L.padCenterY;const r=L.speedY?44:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
+  _hitTestSpeed(x,y){const L=this.layout;const cx=L.speedX??L.padRightX;const cy=L.speedY??L.padCenterY;const r=L.speedY?30:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
   _hitTestInfo(x,y){const L=this.layout;const cx=L.W-80;const cy=80;const r=24;return Math.hypot(x-cx,y-cy)<=24;}
   _hitTestLike(x,y){const L=this.layout;const cx=L.safe.right-48;const cy=160;const r=28;return Math.hypot(x-cx,y-cy)<=28;}
   _hitTestComment(x,y){const L=this.layout;const cx=L.safe.right-48;const cy=220;const r=28;return Math.hypot(x-cx,y-cy)<=28;}
@@ -1219,7 +1219,7 @@ export class BeatVideoComposer extends HTMLElement {
     return [
       {id:"play",sym:"pause",x:L.padCenterX,y:L.playY??L.padCenterY,r:L.playY?44:r,label:L.playY?"":"play / pausa"},
       {id:"mute",sym:"mute",x:L.padCenterX,y:L.playY??L.padCenterY+120,r:28,label:"mutear",visualOnly:true},
-      {id:"fast",sym:"forward",x:L.speedX??L.padRightX,y:L.speedY??L.padCenterY,r:L.speedY?44:r,label:"MANTENER",visualOnly:true},
+      {id:"fast",sym:"forward",x:L.speedX??L.padRightX,y:L.speedY??L.padCenterY,r:L.speedY?30:r,label:"MANTENER",visualOnly:true},
     ];
   }
 
@@ -1257,7 +1257,7 @@ export class BeatVideoComposer extends HTMLElement {
       }else if(b.sym==="forward"){
         // Fast forward: "2x" text in circle (Instagram Reels style)
         ctx.fillStyle=on?BLACK:WHITE;
-        ctx.font=`bold ${Math.round(k*1.1)}px Arial, "Segoe UI", system-ui, sans-serif`;
+        ctx.font=`bold ${Math.round(k*0.95)}px Arial, "Segoe UI", system-ui, sans-serif`;
         ctx.textAlign="center";ctx.textBaseline="middle";
         ctx.fillText("2x",b.x,b.y+1);
       }else{
@@ -1268,17 +1268,15 @@ export class BeatVideoComposer extends HTMLElement {
       }
       ctx.stroke();ctx.globalAlpha=baseAlpha;
       
-      // Label below button - for fast button, show "2x" + "MANTENER" on two lines
+      // Label below button - for fast button, only "MANTENER" (el círculo ya muestra "2x")
       ctx.fillStyle=LIGHT;
       const labelSize = this.layout.H>1500 ? 18 : 15;
       ctx.font=`500 ${labelSize}px ${SANS}`;
       ctx.textBaseline="top";
       ctx.textAlign="center";
       if(b.id==="fast"){
-        // Two-line label: "2x" on first line, "MANTENER" on second
-        const lineH = Math.round(labelSize * 1.2);
-        ctx.fillText("2x", b.x, b.y + b.r + 8);
-        ctx.fillText("MANTENER", b.x, b.y + b.r + 8 + lineH);
+        ctx.font=`500 ${Math.max(10, Math.round(labelSize*0.8))}px ${SANS}`;
+        ctx.fillText("MANTENER", b.x, b.y + b.r + 8);
       }else{
         ctx.fillText(b.label, b.x, b.y + b.r + 12);
       }

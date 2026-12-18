@@ -126,6 +126,89 @@ async function loadConfig() {
   }
 }
 
+function renderBeats(beats) {
+  listBox.replaceChildren();
+  const count = $("#beatCount");
+  if (count) count.textContent = String(beats.length);
+
+  if (beats.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "No se encontraron beats.";
+    listBox.append(empty);
+    return;
+  }
+
+  for (const beat of beats) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "beat-item";
+    button.dataset.slug = beat.slug;
+    if (state.beat?.slug === beat.slug) button.classList.add("active");
+
+    const cover = document.createElement("img");
+    cover.loading = "lazy";
+    cover.alt = "";
+    cover.src = `/api/cover?src=${encodeURIComponent(beat.coverPath ?? "")}&w=192&q=45`;
+
+    const info = document.createElement("span");
+    info.className = "beat-info";
+
+    const title = document.createElement("span");
+    title.className = "beat-title";
+    title.textContent = beat.title;
+
+    const meta = document.createElement("span");
+    meta.className = "beat-meta";
+    meta.textContent = [
+      beat.genreName || beat.genreSlug,
+      beat.bpm ? `${beat.bpm} BPM` : null,
+      beat.musicalKey,
+      formatDuration(beat.previewDurationSeconds),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    info.append(title, meta);
+
+    const badge = document.createElement("span");
+    badge.className = "beat-badge";
+    badge.textContent = beat.exclusiveAvailable ? "EXC" : "";
+
+    button.append(cover, info);
+    if (beat.exclusiveAvailable) button.append(badge);
+    button.addEventListener("click", () => selectBeat(beat.slug));
+    listBox.append(button);
+  }
+}
+
+function applyConfig({ draw = true } = {}) {
+  state.config.aspect = $("#aspectInput").value;
+  state.config.duration = Number($("#durationInput").value);
+  state.config.offset = Math.max(0, Number($("#offsetInput").value) || 0);
+  state.config.bpm = Math.max(60, Math.min(200, Number($("#bpmInput").value) || 136));
+  state.config.brand = $("#brandInput").value.trim() || "El Búnker";
+  state.config.handle = $("#handleInput").value.trim() || "@elbunkerprod";
+  state.config.web = $("#webInput").value.trim() || "www.elbunker.com.ar";
+  state.config.title = $("#titleInput").value.trim();
+  state.config.showVisualizer = $("#visualizerInput").checked;
+  state.config.grain = $("#grainInput").checked;
+  state.config.showSafe = $("#safeInput").checked;
+  state.config.monitor = $("#monitorInput").checked;
+  state.config.fadeOut = $("#fadeInput").checked;
+  state.config.showMercadoPago = $("#mercadoPagoInput").checked;
+
+  document.body.dataset.aspect = state.config.aspect;
+  $("#offsetLabel").textContent = formatDuration(state.config.offset);
+  $("#durationLabel").textContent =
+    state.config.duration === 0 ? "Completo" : formatDuration(state.config.duration);
+
+  if (composer?.setConfig) {
+    composer.setConfig(state.config);
+    if (draw) drawCurrent();
+  }
+}
+
 async function loadBeats(query = "") {
   try {
     const result = await api(`/api/beats?q=${encodeURIComponent(query)}`);
@@ -207,6 +290,11 @@ function drawCurrent() {
 }
 
 async function startPreview() {
+  if (composer.playing) {
+    composer.stop();
+    return;
+  }
+
   if (state.busy) return;
   const button = $("#previewBtn");
 
@@ -233,9 +321,60 @@ async function startPreview() {
   }
 }
 
+async function uploadRecording(result) {
+  setStatus("Convirtiendo a MP4…", "rec");
+  $("#recordLabel").textContent = "Convirtiendo con ffmpeg…";
+
+  const response = await fetch(
+    `/api/render?slug=${encodeURIComponent(state.beat.slug)}&format=mp4`,
+    {
+      method: "POST",
+      headers: { "content-type": result.mime || "video/webm" },
+      body: result.blob,
+    },
+  );
+
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || "Falló la conversión.");
+  showResult(payload);
+}
+
+async function recordRealtime() {
+  setStatus("Grabando en tiempo real…", "rec");
+
+  const result = await composer.record({
+    onProgress: ({ t, duration, progress: ratio }) => {
+      $("#recordBar").style.transform = `scaleX(${ratio})`;
+      $("#recordLabel").textContent = `${formatDuration(t)} / ${formatDuration(duration)}`;
+    },
+  });
+
+  await uploadRecording(result);
+}
+
 async function renderVideo() {
   if (state.busy) return;
-  const button = $("#recordBtn");
+
+  if (!state.beat) {
+    setStatus("Elegí un beat antes de renderizar.", "error");
+    return;
+  }
+
+  const recordBtn = $("#recordBtn");
+  const previewBtn = $("#previewBtn");
+  const pngBtn = $("#pngBtn");
+  const progress = $("#recordProgress");
+  const bar = $("#recordBar");
+
+  if (composer.playing) composer.stop();
+
+  resultBox.hidden = true;
+  recordBtn.disabled = true;
+  previewBtn.disabled = true;
+  pngBtn.disabled = true;
+  progress.hidden = false;
+  bar.style.transform = "scaleX(0)";
+  state.busy = true;
 
   const startedAt = performance.now();
 
@@ -430,7 +569,7 @@ async function init() {
   await customElements.whenDefined("ig-beat-video");
   bindEvents();
   applyConfig({ draw: false });
-  loadConfig();
+  loadConfig().then(() => applyConfig({ draw: false }));
   loadBeats();
   window.addEventListener("beforeunload", (event) => {
     if (composer.playing) {

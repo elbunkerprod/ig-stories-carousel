@@ -418,6 +418,7 @@
       border-radius: 10px;
       overflow: hidden;
     }
+    .reel-chrome[hidden] { display: none; }
     .rc-top {
       padding: 10px 14px;
       font-weight: 800;
@@ -431,7 +432,7 @@
       right: 10px;
       bottom: 130px;
       display: flex;
-      flex-direction: column-reverse;
+      flex-direction: column;
       gap: 18px;
       align-items: center;
     }
@@ -450,8 +451,8 @@
     /* Mismo signo que el 2x del canvas: círculo negro, texto blanco, fuente idéntica.
        Ahora con dos líneas: "2x" arriba, "MANTENER" abajo (estilo Instagram Reels) */
     .rc-speed-sign {
-      width: 44px;
-      height: 44px;
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
       background: rgba(0, 0, 0, .6);
       border: 1.5px solid rgba(255, 255, 255, .55);
@@ -467,16 +468,17 @@
       transition: background .18s, color .18s, border-color .18s;
     }
     .rc-speed-sign .speed-main {
-      font-size: 14px;
+      font-size: 12px;
       font-weight: 700;
       line-height: 1;
     }
-    .rc-speed-sign .speed-sub {
-      font-size: 8px;
-      font-weight: 600;
-      letter-spacing: 0.5px;
+    .rc-speed .speed-sub {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
       line-height: 1;
-      opacity: 0.95;
+      color: #fff;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, .7);
     }
     .rc-speed.on .rc-speed-sign { background: #fafafa; color: #090909; border-color: #fafafa; }
     .rc-meta {
@@ -1417,8 +1419,8 @@
             <div class="rc-act rc-speed" id="rcSpeed" role="button" tabindex="0" aria-label="Velocidad de reproducción 2x">
               <span class="rc-speed-sign">
                 <span class="speed-main">2x</span>
-                <span class="speed-sub">MANTENER</span>
               </span>
+              <span class="speed-sub">MANTENER</span>
             </div>
             <div class="rc-act">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.9-10-9.2C.4 8.7 2 4.9 5.6 4.1c2.1-.5 4.2.4 5.4 2 1.2-1.6 3.3-2.5 5.4-2C20 4.9 21.6 8.7 20 11.8 17.5 16.1 12 21 12 21z"/></svg>
