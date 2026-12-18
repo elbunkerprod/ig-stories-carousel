@@ -5,7 +5,7 @@ import { SERVICIOS, formatearPrecio } from './services.config.js';
 const DESCUENTO_CONTADO = 0.10; // % de descuento sobre el precio real pagando contado
 const CUOTAS_SIN_INTERES = 3;
 const BEATS_CATALOG_URL = 'https://www.elbunker.com.ar/beats';
-const SERVICE_IMAGES = {
+export const SERVICE_IMAGES = {
   'mezcla-y-master-grabacion': new URL('./servicios/mezcla-y-master-grabacion.jpg', import.meta.url).href,
   'beat-personalizado': new URL('./servicios/beat-personalizado.jpg', import.meta.url).href,
   'video-one-shot-4k': new URL('./servicios/video-one-shot-4k.jpg', import.meta.url).href,
@@ -442,6 +442,94 @@ export class IgStoryComposer extends HTMLElement {
   }
 
   async exportPNG() { return this.exportImage('png'); }
+
+  // Offscreen rendering for calendar previews and simulator
+  static async renderOffscreen(config, opts = {}) {
+    const { width = 1080, ratio = '9:16' } = opts;
+    const W = width;
+    const H = ratio === '4:5' ? 1350 : 1920;
+    
+    // Create offscreen canvas at story resolution
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    
+    // Create a minimal story composer instance for offscreen rendering
+    const composer = document.createElement('ig-story-composer');
+    composer.style.display = 'none';
+    document.body.appendChild(composer);
+    
+    // Wait for component to upgrade
+    await customElements.whenDefined('ig-story-composer');
+    await new Promise(r => setTimeout(r, 50));
+    
+    // Load fonts first (critical for correct text rendering)
+    await composer._loadBrandFont();
+    
+    // Apply config - this will trigger image loading and render
+    composer.setConfig({ ...config, ratio });
+    
+    // Wait for fonts to be fully ready
+    await document.fonts.ready;
+    
+    // Wait for any image to load if specified
+    if (config.image) {
+      await new Promise((resolve) => {
+        const checkImage = setInterval(() => {
+          if (composer._assets?.image?.img) {
+            clearInterval(checkImage);
+            resolve();
+          }
+        }, 50);
+        // Fallback timeout
+        setTimeout(() => {
+          clearInterval(checkImage);
+          resolve();
+        }, 3000);
+      });
+    }
+    
+    // Wait for beats/songs grid images if needed
+    if (config.beatsCatalog) {
+      await composer._loadBeats();
+    }
+    if (config.songsGrid) {
+      await composer._loadSongsGrid();
+    }
+    
+    // Give a moment for the internal render to complete
+    await new Promise(r => setTimeout(r, 200));
+    
+    // Render to our offscreen canvas from the internal canvas
+    const internalCanvas = composer.shadowRoot?.querySelector('canvas');
+    if (internalCanvas) {
+      ctx.drawImage(internalCanvas, 0, 0, W, H);
+    } else {
+      // Fallback: trigger manual render if internal canvas not ready
+      await composer._render();
+      const retryCanvas = composer.shadowRoot?.querySelector('canvas');
+      if (retryCanvas) {
+        ctx.drawImage(retryCanvas, 0, 0, W, H);
+      }
+    }
+    
+    document.body.removeChild(composer);
+    
+    return canvas;
+  }
+  
+  // Helper: render offscreen and return dataURL
+  static async renderOffscreenDataURL(config, opts = {}) {
+    const canvas = await this.renderOffscreen(config, opts);
+    return canvas.toDataURL('image/png');
+  }
+  
+  // Helper: render offscreen and return blob
+  static async renderOffscreenBlob(config, opts = {}) {
+    const canvas = await this.renderOffscreen(config, opts);
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  }
 
   async _sendToTelegram() {
     const btn = this.shadowRoot.querySelector('[data-action="send-telegram"]');

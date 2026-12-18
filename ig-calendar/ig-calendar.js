@@ -1,5 +1,6 @@
 ﻿// <ig-calendar>: calendario comercial de El Búnker. Sin dependencias.
 import { SERVICIOS as SERVICIOS_LOCAL, formatearPrecio } from '../ig-story/services.config.js';
+import { SERVICE_IMAGES, IgStoryComposer } from '../ig-story/ig-story.js';
 
 const KEY = 'ig-calendar:v1';
 const PENDING = 'ig-calendar:pending';
@@ -75,7 +76,7 @@ export async function cargarServiciosDelBunker() {
 // variante: 'cuota' | 'total' | 'promo3x2'
 const FECHAS = [
   // ENERO
-  ['01-03', 'Año nuevo, beats nuevos', 'Primer beat de la semana: trap melódico para empezar el año.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-03', 'Beat de la semana #1', 'Trap melódico. Armonías abiertas, 808s redondos, inicio de ciclo.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['01-10', 'Beat de la semana #2', 'Drill oscuro con 808s pesados. Disponible para licencia.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['01-17', 'Clase: Fundamentos de mezcla', 'Tip rápido: gain staging antes de procesar. Video corto educativo.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
   ['01-23', 'Día Nacional del Músico', 'Feliz día a quienes hacen música. ¡Gracias por confiar en El Búnker!', '', 0, 'editorial', 'cuota'],
@@ -85,7 +86,7 @@ const FECHAS = [
   // FEBRERO
   ['02-07', 'Beat de la semana #4', 'Afrobeat moderno con percusión orgánica. 100% royalty-free.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['02-12', 'San Valentín', 'Regalá una canción hecha a medida. Gift cards disponibles.', 'pack-completo', 3, 'servicio-precio', 'total'],
-  ['02-14', 'Beat de la semana #5: Amor', 'R&B suave para dedicar. Melodía romántica, drums suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['02-14', 'Beat de la semana #5', 'R&B contemporáneo. Armonías modernas, drums suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['02-21', 'Clase: Compresión vocal', 'Tip: ratio 3:1, attack rápido, release medio. Antes/después en video.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
   ['02-28', 'Beat de la semana #6', 'House latino con groove infeccioso. Para DJ sets.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
 
@@ -147,13 +148,13 @@ const FECHAS = [
   ['09-30', 'Resumen septiembre: Grid de lanzamientos', '4 beats + 1 clase + promo estudiante.', '', 0, 'canciones-grid', 'cuota'],
 
   // OCTUBRE
-  ['10-03', 'Beat de la semana #30', 'Halloween trap. Sintetizadores siniestros.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['10-03', 'Beat de la semana #30', 'Dark trap atmosférico. Sintetizadores oscuros, sub-bass profundo.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['10-10', 'Beat de la semana #31', 'Afrobeat fusión. Amapiano log drums.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['10-15', 'Día de la Madre', 'Regalá una canción dedicada. Grabación + mezcla + master.', 'pack-completo', 14, 'servicio-precio', 'total'],
   ['10-17', 'Clase: Preparar stems para mastering', 'Headroom, naming, buses. Checklist pro.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
   ['10-24', 'Beat de la semana #32', 'Dark trap. Atmósfera densa, sub-bass.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['10-31', 'Beat Halloween especial', 'Edición limitada: beat terrorífico gratis con cualquier pack.', 'beat-personalizado', 0, 'impacto', 'cuota'],
-  ['10-31', 'Resumen octubre: Grid de lanzamientos', '5 beats + 1 clase + Halloween + Día Madre.', '', 0, 'canciones-grid', 'cuota'],
+  ['10-31', 'Beat de la semana #31', 'Trap experimental. Diseño sonoro abstracto, texturas industriales.', 'beat-personalizado', 0, 'impacto', 'cuota'],
+  ['10-31', 'Resumen octubre: Grid de lanzamientos', '5 beats + 1 clase + promo estacional + Día Madre.', '', 0, 'canciones-grid', 'cuota'],
 
   // NOVIEMBRE
   ['11-01', 'Cyber Week', 'Cyber Week en el estudio: 40% off en todo.', PACK, 7, 'servicio-precio', 'total'],
@@ -161,15 +162,15 @@ const FECHAS = [
   ['11-14', 'Beat de la semana #34', 'Melodic techno. Arpegios hipnóticos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['11-21', 'Clase: Marketing musical para productores', 'Playlist pitching, reels, TikTok, email list.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
   ['11-26', 'Black Friday', 'Solo hoy: 50% off en beats + horas gratis.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
-  ['11-28', 'Beat de la semana #35', 'Navidad trap. Campanas, 808s, magia.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['11-28', 'Beat de la semana #35', 'Trap melódico invernal. Pads cálidos, arpegios sutiles, 808s controlados.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['11-30', 'Resumen noviembre: Grid de lanzamientos', '4 beats + 1 clase + Cyber Week + Black Friday.', '', 0, 'canciones-grid', 'cuota'],
 
   // DICIEMBRE
-  ['12-05', 'Beat de la semana #36', 'Villancico trap. Festivo pero con flow.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['12-12', 'Beat de la semana #37', 'Año nuevo beat. Motivacional, épico.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['12-05', 'Beat de la semana #36', 'Trap minimalista. Espacio negativo, hi-hats precisos, sub-bass limpio.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['12-12', 'Beat de la semana #37', 'Trap progresivo. Estructura no lineal, cambios de tempo, narrativa sonora.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['12-18', 'Gift cards de fin de año', 'Hasta el 24: gift cards con 20% extra.', PACK, 3, 'servicio-precio', 'total'],
   ['12-19', 'Clase: Resumen 2025 + planning 2026', 'Lo que aprendimos, metas para el próximo año.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['12-24', 'Beat Navidad: Nochebuena', 'Especial familiar. Para compartir en historias.', 'beat-personalizado', 0, 'impacto', 'cuota'],
+  ['12-24', 'Beat de la semana #37', 'Ambient trap nocturno. Texturas evolutivas, field recordings, ritmo suspendido.', 'beat-personalizado', 0, 'impacto', 'cuota'],
   ['12-27', 'Gracias', 'Gracias por confiar este año. ¡Nos vemos en 2026!', '', 0, 'editorial', 'cuota'],
   ['12-31', 'Resumen 2025 completo: Grid anual', '52 beats, 12 clases, 12 grids mensuales + especiales.', '', 0, 'canciones-grid', 'cuota'],
 ];
@@ -251,7 +252,10 @@ export function plantillaDe(post) {
     features: Array.isArray(svc?.desglose)
       ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
       : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4),
-    servicioId: post.servicio || '' };
+    servicioId: post.servicio || '',
+    // Imagen del servicio (para que cargue automáticamente al abrir en plantilla)
+    image: post.servicio && SERVICE_IMAGES[post.servicio] ? SERVICE_IMAGES[post.servicio] : '',
+    useServiceImage: true };
   if (!p) return out;
   const legal = `Efectivo ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
   // Respect the template from post (editorial, servicio-precio, canciones-grid, impacto, minimal)
@@ -925,9 +929,131 @@ class IgCalendar extends HTMLElement {
     return h('div', { className: 'grid-mes' }, ...nodes);
   }
 
+  // Crear tarjeta con preview REAL usando ig-story-composer offscreen
+  async _crearTarjetaConPreviewReal(post) {
+    const vista = plantillaDe(post);
+    const isCustom = post.tipo === 'custom';
+    const cambiar = (patch) => { this.set_(post.id, patch); this.render(); };
+
+    // Template icon/color
+    const templateIcons = {
+      'servicio-precio': '💜',
+      'editorial': '🟣',
+      'canciones-grid': '🟢',
+      'impacto': '🔴',
+      'minimal': '🟠',
+      'agenda': '🔵',
+    };
+    const templateLabels = {
+      'servicio-precio': 'Servicio + Precio',
+      'editorial': 'Editorial',
+      'canciones-grid': 'Grid Canciones',
+      'impacto': 'Impacto',
+      'minimal': 'Minimal',
+      'agenda': 'Agenda',
+    };
+    const tplIcon = templateIcons[vista.template] || '📄';
+    const tplLabel = templateLabels[vista.template] || vista.template;
+
+    // Generate REAL story preview using ig-story-composer offscreen
+    let previewDataURL = '';
+    let previewError = false;
+    
+    try {
+      previewDataURL = await IgStoryComposer.renderOffscreenDataURL(vista, { 
+        width: 1080, 
+        ratio: vista.ratio || '9:16' 
+      });
+    } catch (e) {
+      console.error('[Calendar] Preview render failed:', e);
+      previewError = true;
+    }
+
+    // Quick actions
+    const copyCTA = () => {
+      const txt = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
+      navigator.clipboard.writeText(txt)
+        .then(() => this._toast('CTA copiado'))
+        .catch(() => this._toast('Error copiando', true));
+    };
+    
+    const actions = [
+      h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(post) }),
+      h('button', { textContent: '📝 CTA', onclick: copyCTA, title: 'Copiar texto CTA' }),
+    ];
+    
+    if (isCustom) {
+      actions.push(h('button', { 
+        textContent: '🗑 Eliminar', 
+        style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
+        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(post.id); }
+      }));
+    }
+
+    // Create the card with REAL preview image
+    const article = h('article', { className: post.tipo },
+      h('strong', { textContent: post.titulo }),
+      
+      // REAL STORY PREVIEW - using offscreen rendered image
+      h('div', { style: 'margin-bottom:12px;text-align:center' },
+        previewDataURL 
+          ? h('img', { 
+              src: previewDataURL,
+              alt: `Preview real de ${post.titulo}`,
+              style: 'border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.5);background:#090909;border:1px solid #222;max-width:100%;width:100%;height:auto;aspect-ratio:9/16;object-fit:cover' 
+            })
+          : h('div', { 
+              style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px',
+              textContent: previewError ? 'Error generando preview' : 'Generando preview...'
+            }),
+        h('div', { style: 'margin-top:6px;font-size:11px;color:#666' }, 
+          previewDataURL ? '✨ Preview real (1080×1920)' : '⚠ Preview no disponible',
+          ' · ', tplIcon + ' ' + tplLabel + ' · ' + (vista.mode || vista.template))
+      ),
+      
+      // Quick CTA copy
+      h('div', { style: 'margin-bottom:8px;padding:8px 12px;background:rgba(236,72,153,.1);border-radius:6px;border:1px solid rgba(236,72,153,.3);font-size:12px;color:#ec4899;font-weight:600;display:flex;align-items:center;gap:8px' },
+        h('span', { style: 'flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, 
+          (vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`).slice(0, 50)
+        ),
+        h('button', { textContent: '📋', onclick: copyCTA, style: 'padding:2px 8px;font-size:11px;background:#1a1a1a;border:1px solid #333;border-radius:4px;cursor:pointer', title: 'Copiar CTA' })
+      ),
+      
+      // EDIT FORM (same as card())
+      h('div', { className: 'row' },
+        h('input', { type: 'datetime-local', ariaLabel: 'Fecha', value: post.scheduled_at.slice(0, 16),
+          onchange: (e) => e.target.value && cambiar({ scheduled_at: `${e.target.value}:00-03:00` }) }),
+        h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
+          h('option', { value: '', textContent: 'Sin precio' }),
+          ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre }))),
+        h('input', { type: 'number', min: 0, max: 90, value: post.off, ariaLabel: '% de descuento',
+          onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
+        h('span', { textContent: '% off' })),
+      h('textarea', { rows: 2, value: post.caption, ariaLabel: 'Texto', onchange: (e) => this.set_(post.id, { caption: e.target.value }) }),
+      h('div', { className: 'row' }, 
+        h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
+          ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent }))),
+        isCustom && post.plantillaGuardada ? h('span', { className: 'precio', style: 'font-size:11px;color:#5AA9FF', textContent: '💾 Plantilla guardada' }) : ''),
+      h('div', { className: 'precio' }, h('b', { textContent: vista.headline }), h('div', { textContent: vista.subline })),
+      h('div', { className: 'row' }, 
+        h('label', {}, 'Consultas ', h('input', { type: 'number', min: 0, value: post.consultas || 0, onchange: (e) => cambiar({ consultas: Number(e.target.value) || 0 }) })),
+        h('label', {}, 'Ventas ', h('input', { type: 'number', min: 0, value: post.ventas || 0, onchange: (e) => cambiar({ ventas: Number(e.target.value) || 0 }) }))),
+      h('div', { className: 'row' }, ...actions)
+    );
+
+    // Set the service select value after creation
+    const serviceSelect = article.querySelector('select[aria-label="Servicio"]');
+    if (serviceSelect) serviceSelect.value = post.servicio || '';
+    
+    const varianteSelect = article.querySelector('select[aria-label="Variante"]');
+    if (varianteSelect) varianteSelect.value = post.variante || 'cuota';
+
+    return article;
+  }
+
   // Morph (FLIP): la celda del día se transforma en la tarjeta del evento,
   // con la misma suavidad del hamburguesa → X.
-  _abrirDia(dayKey, cell) {
+  async _abrirDia(dayKey, cell) {
     const eventos = this.posts.filter((p) => p.scheduled_at.startsWith(dayKey));
     const [y, m, d] = dayKey.split('-');
     const fecha = new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -938,7 +1064,7 @@ class IgCalendar extends HTMLElement {
         h('button', { textContent: '✕ Cerrar', onclick: () => cerrar() })));
     
     if (eventos.length) {
-      for (const ev of eventos) panel.appendChild(this.card(ev));
+      for (const ev of eventos) panel.appendChild(await this._crearTarjetaConPreviewReal(ev));
     } else {
       // Día sin eventos: mostrar formulario para crear uno nuevo
       panel.appendChild(this._formNuevoEvento(dayKey));

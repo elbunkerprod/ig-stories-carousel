@@ -10,8 +10,10 @@ export const CAROUSEL_STYLES = [
 // con el que abre el slide N+1. Eso da continuidad al recorrer el carrusel.
 export const FLOW_PALETTES = {
   dark: [
-    ['#070709', '#14131c'],
-    ['#14131c', '#070709'],
+    ['#090909', '#0a0a0a'],
+    ['#0a0a0a', '#090909'],
+    ['#0d0d0d', '#111111'],
+    ['#111111', '#0d0d0d'],
   ],
   light: [
     ['#f4f0e9', '#edeae5'],

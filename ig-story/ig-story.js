@@ -5,7 +5,7 @@ import { SERVICIOS, formatearPrecio } from './services.config.js';
 const DESCUENTO_CONTADO = 0.10; // % de descuento sobre el precio real pagando contado
 const CUOTAS_SIN_INTERES = 3;
 const BEATS_CATALOG_URL = 'https://www.elbunker.com.ar/beats';
-const SERVICE_IMAGES = {
+export const SERVICE_IMAGES = {
   'mezcla-y-master-grabacion': new URL('./servicios/mezcla-y-master-grabacion.jpg', import.meta.url).href,
   'beat-personalizado': new URL('./servicios/beat-personalizado.jpg', import.meta.url).href,
   'video-one-shot-4k': new URL('./servicios/video-one-shot-4k.jpg', import.meta.url).href,
@@ -362,7 +362,7 @@ export class IgStoryComposer extends HTMLElement {
     this._build();
   }
 
-  connectedCallback() {
+  async connectedCallback() {
     for (const name of IgStoryComposer.observedAttributes) {
       if (!this.hasAttribute(name)) continue;
       const key = ATTR_KEYS[name] || name;
@@ -375,6 +375,13 @@ export class IgStoryComposer extends HTMLElement {
       this.state.prefillDate = prefillDate;
       // Opcional: mostrar un aviso
       setTimeout(() => this._status(`Fecha preseleccionada: ${prefillDate}`, 'info'), 500);
+    }
+    // Aplicar plantilla pendiente del calendario (imagen del servicio, precios, etc.)
+    try {
+      const { aplicarPendiente } = await import('../ig-calendar/ig-calendar.js');
+      aplicarPendiente(this);
+    } catch (e) {
+      console.warn('No se pudo aplicar plantilla pendiente del calendario:', e);
     }
     this._syncInputs();
     this._loadBrandFont();
@@ -442,6 +449,118 @@ export class IgStoryComposer extends HTMLElement {
   }
 
   async exportPNG() { return this.exportImage('png'); }
+
+  // Offscreen rendering for calendar previews and simulator
+  static async renderOffscreen(config, opts = {}) {
+    const { width = 1080, ratio = '9:16' } = opts;
+    const W = width;
+    const H = ratio === '4:5' ? 1350 : 1920;
+    
+    // Create offscreen canvas at story resolution
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    
+    // Create a minimal story composer instance for offscreen rendering
+    const composer = document.createElement('ig-story-composer');
+    composer.style.display = 'none';
+    composer.style.position = 'absolute';
+    composer.style.left = '-9999px';
+    document.body.appendChild(composer);
+    
+    // Wait for component to upgrade
+    await customElements.whenDefined('ig-story-composer');
+    await new Promise(r => setTimeout(r, 50));
+    
+    // Load fonts first (critical for correct text rendering)
+    await composer._loadBrandFont();
+    
+    // Apply config - this will trigger image loading and render
+    composer.setConfig({ ...config, ratio });
+    
+    // Wait for fonts to be fully ready
+    await document.fonts.ready;
+    
+    // Wait for any image to load if specified
+    if (config.image) {
+      await new Promise((resolve) => {
+        const checkImage = setInterval(() => {
+          if (composer._assets?.image?.img) {
+            clearInterval(checkImage);
+            resolve();
+          }
+        }, 50);
+        // Fallback timeout
+        setTimeout(() => {
+          clearInterval(checkImage);
+          resolve();
+        }, 5000);
+      });
+    }
+    
+    // Wait for beats/songs grid images if needed
+    if (config.beatsCatalog) {
+      await composer._loadBeats();
+    }
+    if (config.songsGrid) {
+      await composer._loadSongsGrid();
+    }
+    
+    // Wait for internal render to complete by polling the canvas
+    await new Promise((resolve) => {
+      const checkRender = setInterval(async () => {
+        const internalCanvas = composer.shadowRoot?.querySelector('canvas');
+        if (internalCanvas && internalCanvas.width === W && internalCanvas.height === H) {
+          // Check if canvas has actual content (not just black)
+          const ctxCheck = internalCanvas.getContext('2d');
+          const data = ctxCheck.getImageData(0, 0, 1, 1).data;
+          if (data[0] !== 0 || data[1] !== 0 || data[2] !== 0 || data[3] !== 0) {
+            clearInterval(checkRender);
+            resolve();
+          }
+        }
+      }, 50);
+      // Fallback timeout
+      setTimeout(() => {
+        clearInterval(checkRender);
+        resolve();
+      }, 5000);
+    });
+    
+    // Give a moment for the internal render to fully complete
+    await new Promise(r => setTimeout(r, 100));
+    
+    // Render to our offscreen canvas from the internal canvas
+    const internalCanvas = composer.shadowRoot?.querySelector('canvas');
+    if (internalCanvas) {
+      ctx.drawImage(internalCanvas, 0, 0, W, H);
+    } else {
+      // Fallback: trigger manual render if internal canvas not ready
+      await composer._render();
+      await new Promise(r => setTimeout(r, 100));
+      const retryCanvas = composer.shadowRoot?.querySelector('canvas');
+      if (retryCanvas) {
+        ctx.drawImage(retryCanvas, 0, 0, W, H);
+      }
+    }
+    
+    document.body.removeChild(composer);
+    
+    return canvas;
+  }
+  
+  // Helper: render offscreen and return dataURL
+  static async renderOffscreenDataURL(config, opts = {}) {
+    const canvas = await this.renderOffscreen(config, opts);
+    return canvas.toDataURL('image/png');
+  }
+  
+  // Helper: render offscreen and return blob
+  static async renderOffscreenBlob(config, opts = {}) {
+    const canvas = await this.renderOffscreen(config, opts);
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  }
 
   async _sendToTelegram() {
     const btn = this.shadowRoot.querySelector('[data-action="send-telegram"]');
@@ -1291,12 +1410,14 @@ export class IgStoryComposer extends HTMLElement {
         drawGlassCTA(ctx, s.ctaText, W / 2, ctaY, S(850));
       }
 
-      // Footer
-      drawHandle(ctx, s.footer || '', W - S(90), safeTop + S(80), S(26), 'right', mutedColor, 500);
+      // Footer: info de servicio + web (fuera de zona segura)
+      const footY = safeBottom + S(40);
+      const servicioFooter = 'Pago seguro  ·  Entrega  ·  Formato WAV';
+      drawHandle(ctx, servicioFooter, padX, footY, S(23), 'left', mutedColor, 600);
       if (s.web) {
         ctx.fillStyle = mutedColor; ctx.font = `500 ${S(22)}px ${FONT}`;
         ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
-        ctx.fillText(s.web, W - S(90), safeBottom + S(40));
+        ctx.fillText(s.web, W - padX, footY);
       }
     }
 
@@ -1576,9 +1697,10 @@ export class IgStoryComposer extends HTMLElement {
       ctx.font = `600 ${ct.size}px ${FONT}`;
       ctx.fillText(ct.lines[0] || '', W / 2, ctaY);
 
-      // --- Pie: handle + web ---
-      const footY = safeBottom + S(20);
-      drawHandle(ctx, s.footer || '', padX, footY, S(23), 'left', muted, 600);
+      // --- Pie: info de servicio + web (fuera de zona segura) ---
+      const footY = safeBottom + S(40); // Más separación de la zona segura
+      const servicioFooter = 'Pago seguro  ·  Entrega  ·  Formato WAV';
+      drawHandle(ctx, servicioFooter, padX, footY, S(23), 'left', muted, 600);
       if (s.web) {
         ctx.fillStyle = muted; ctx.font = `500 ${S(22)}px ${FONT}`;
         ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';

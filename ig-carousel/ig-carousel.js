@@ -883,6 +883,52 @@ export class IgCarouselComposer extends HTMLElement {
     ctx.fillText('MINIATURA IG · CUADRADO CENTRAL', S(24), S(SAFE_TOP) + S(36));
     ctx.restore();
   }
+
+  // Offscreen rendering for calendar previews and simulator
+  static async renderOffscreen(config, opts = {}) {
+    const { width = 1080, height = 1350, index = 0 } = opts;
+    const W = width;
+    const H = height;
+    
+    // Create offscreen canvas
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    
+    // Create a minimal carousel composer instance for offscreen rendering
+    const composer = document.createElement('ig-carousel-composer');
+    composer.style.display = 'none';
+    document.body.appendChild(composer);
+    
+    // Wait for component to upgrade
+    await customElements.whenDefined('ig-carousel-composer');
+    await new Promise(r => setTimeout(r, 50));
+    
+    // Apply config
+    composer.setConfig({ ...config });
+    
+    // Wait for fonts and images
+    await document.fonts.ready;
+    await new Promise(r => setTimeout(r, 300));
+    
+    // Render to our offscreen canvas - use the internal drawSlide method
+    const slide = composer.state.slides[index] || composer.state.slides[0];
+    if (slide) {
+      composer._drawSlide(ctx, slide, H, {
+        index,
+        state: composer.state,
+        images: composer._images,
+        images2: composer._images2,
+        grain: composer.state.grain,
+        guides: false,
+      });
+    }
+    
+    document.body.removeChild(composer);
+    
+    return canvas;
+  }
 }
 
 if (!customElements.get('ig-carousel-composer')) customElements.define('ig-carousel-composer', IgCarouselComposer);
