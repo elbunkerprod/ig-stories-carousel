@@ -534,7 +534,6 @@ export class IgStoryComposer extends HTMLElement {
           <button class="btn" type="button" data-variant="promo3x2" hidden>Promo 3×2</button>
         </div>
         <label class="f">Descuento %<input type="number" min="0" max="90" value="0" data-role="off-input"></label>
-        <div class="row"><label class="f"><input type="checkbox" data-key="showContado"> Mostrar precio Efectivo</label></div>
         <p class="hint" data-role="price-preview" style="margin:0;color:#a3a3a3;font-size:12px;line-height:1.45">Elegí un servicio: el servicio es el protagonista; el precio va abajo en menor tamaño y el detalle en chico.</p>
       </details>
 
@@ -1355,36 +1354,10 @@ export class IgStoryComposer extends HTMLElement {
           y = Math.max(rowY + S(46), showSave ? rowY - S(4) + cardH + S(8) : rowY + S(50));
           legal = 'Promo 3×2 · 3 horas por el precio de 2';
         } else if (!isContado) {
-          // Cuota o bono: píldora "N cuotas sin interés" + Total, opcionalmente Efectivo alineado con tarjeta de ahorro.
+          // Cuota o bono: solo píldora "N cuotas sin interés + Total". Sin tachado ni ahorro (no hay descuento en cuotas).
           const pillH = drawIssuesPill(`${P.cuotas || 3} cuotas sin interés`, P.totalCuotas ? `(Total ${P.totalCuotas})` : '');
           yPill += pillH + S(28);
-          const rowY = yPill;
-          const cardX = W - padX - cardW;
-          const leftMaxW = showSave ? cardX - padX - S(28) : maxW;
-          const refTxt = P.porSeparado
-            ? `Por separado ${P.porSeparado}`
-            : `Precio de lista ${P.totalCuotas}`;
-          
-          // Tarjeta de ahorro siempre a la derecha
-          if (showSave) drawSaveCard(cardX, rowY - S(4), cardW, cardH);
-          
-          // Efectivo solo si showContado está activado - lo ponemos pegado arriba de la tarjeta
-          if (s.showContado && P.contado) {
-            const contText = `Efectivo ${P.contado}`;
-            const cf = fitText(ctx, contText, leftMaxW, 1, S(38), S(24), 800);
-            // Posicionar el texto de efectivo justo encima de la tarjeta de ahorro
-            const contY = rowY - S(4) - S(44); // 44px arriba de la tarjeta
-            ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-            ctx.font = `800 ${cf.size}px ${FONT}`;
-            ctx.fillText(cf.lines[0] || '', padX, contY);
-            // Referencia tachada encima del efectivo
-            drawStrike(refTxt, padX, contY - S(8), leftMaxW);
-            y = Math.max(contY + S(34), rowY - S(4) + cardH + S(8));
-          } else {
-            // Sin efectivo: solo referencia tachada arriba de la tarjeta
-            drawStrike(refTxt, padX, rowY - S(4) - S(24), leftMaxW);
-            y = rowY - S(4) + cardH + S(8);
-          }
+          y = yPill;
           legal = `CFTEA ${P.cft ?? 0}% · ${P.cuotas} cuotas sin interés`;
         } else {
           // Contado protagonista: referencia tachada + recuadro de ahorro alineado al precio contado.
