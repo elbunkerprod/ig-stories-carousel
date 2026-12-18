@@ -932,4 +932,10 @@ export class IgCarouselComposer extends HTMLElement {
 }
 
 if (!customElements.get('ig-carousel-composer')) customElements.define('ig-carousel-composer', IgCarouselComposer);
+
+// Expose class globally for offscreen rendering from other apps
+if (typeof window !== 'undefined') {
+  window.IgCarouselComposer = IgCarouselComposer;
+}
+
 export default IgCarouselComposer;

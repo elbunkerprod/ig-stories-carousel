@@ -400,7 +400,7 @@ class IgCalendar extends HTMLElement {
     }
     this.vista = 'mes'; // 'mes' = vista general (grilla) · 'lista' = tarjetas
     try { this.edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.edits = {}; }
-    this.render();
+    this.render(); // fire and forget - async render
     // Avisos del día (una vez por día): al conectar y cuando llegan los servicios
     this._avisarHoy();
     // Precios reales de la BD: re-renderiza cuando llegan
@@ -578,21 +578,13 @@ class IgCalendar extends HTMLElement {
     setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; el.style.transition = '.2s'; setTimeout(() => el.remove(), 200); }, 2000);
   }
 
-  card(p) {
-    const isCustom = p.tipo === 'custom';
-    const cambiar = (patch) => { this.set_(p.id, patch); this.render(); };
-    const precio = precioDe(p);
-    const select = h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
-      h('option', { value: '', textContent: 'Sin precio' }),
-      ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre })));
-    select.value = p.servicio;
-    const variante = h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
-      ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent })));
-    variante.value = p.variante || 'cuota';
-    const numero = (campo, texto) => h('label', {}, `${texto} `, h('input', { type: 'number', min: 0, value: p[campo] || 0,
-      onchange: (e) => cambiar({ [campo]: Number(e.target.value) || 0 }) }));
-    const vista = plantillaDe(p);
-    
+  // Card for list view - uses REAL offscreen story preview
+  async _crearTarjetaLista(post) {
+    const vista = plantillaDe(post);
+    const isCustom = post.tipo === 'custom';
+    const cambiar = (patch) => { this.set_(post.id, patch); this.render(); };
+    const precio = precioDe(post);
+
     // Template icon/color
     const templateIcons = {
       'servicio-precio': '💜',
@@ -612,237 +604,257 @@ class IgCalendar extends HTMLElement {
     };
     const tplIcon = templateIcons[vista.template] || '📄';
     const tplLabel = templateLabels[vista.template] || vista.template;
-    
-    // Canvas preview ID
-    const previewCanvasId = `preview-${p.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
-    
-    // Quick actions - solo lo esencial
+
+    // Quick actions
     const copyCTA = () => {
       const txt = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
       navigator.clipboard.writeText(txt)
         .then(() => this._toast('CTA copiado'))
         .catch(() => this._toast('Error copiando', true));
     };
-    
+
     const actions = [
-      h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(p) }),
+      h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(post) }),
       h('button', { textContent: '📝 CTA', onclick: copyCTA, title: 'Copiar texto CTA' }),
     ];
-    
+
     if (isCustom) {
-      actions.push(h('button', { 
-        textContent: '🗑 Eliminar', 
+      actions.push(h('button', {
+        textContent: '🗑 Eliminar',
         style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
-        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(p.id); }
+        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(post.id); }
       }));
     }
-    
-    // Render mini preview canvas
-    const drawPreview = (canvas) => {
-      const ctx = canvas.getContext('2d');
-      const W = 200, H = 355; // 9:16 ratio mini
-      canvas.width = W; canvas.height = H;
-      
-      // Dark bg
-      ctx.fillStyle = '#090909';
-      ctx.fillRect(0, 0, W, H);
-      
-      // Brand/logo area
-      ctx.fillStyle = '#ec4899';
-      ctx.font = 'bold 18px "Segoe UI", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('EL BÚNKER', 12, 28);
-      
-      // Template indicator
-      ctx.fillStyle = '#34d399';
-      ctx.font = '500 10px "Segoe UI", sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(tplLabel, W - 12, 28);
-      
-      // Headline
-      ctx.fillStyle = '#fafafa';
-      ctx.font = 'bold 16px "Segoe UI", sans-serif';
-      ctx.textAlign = 'left';
-      const headline = vista.headline || p.titulo;
-      const lines = ctx.measureText(headline).width > W - 24 ? 
-        [headline.slice(0, 22) + '...', ''] : [headline];
-      lines.forEach((l, i) => ctx.fillText(l, 12, 60 + i * 20));
-      
-      // Subline
-      if (vista.subline) {
-        ctx.fillStyle = '#a3a3a3';
-        ctx.font = '400 11px "Segoe UI", sans-serif';
-        ctx.fillText(vista.subline.slice(0, 35), 12, 100);
+
+    // Create placeholder for real preview
+    const previewContainerId = `preview-container-${post.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
+    let previewDataURL = '';
+    let previewError = false;
+
+    // Generate REAL story preview using ig-story-composer offscreen (async)
+    const loadRealPreview = async () => {
+      try {
+        previewDataURL = await IgStoryComposer.renderOffscreenDataURL(vista, {
+          width: 1080,
+          ratio: vista.ratio || '9:16'
+        });
+        previewError = false;
+      } catch (e) {
+        console.error('[Calendar] List preview render failed:', e);
+        previewError = true;
       }
-      
-      // Price/CTA area
-      const yStart = 140;
-      if (vista.template === 'servicio-precio' && vista.precio) {
-        const pr = vista.precio;
-        ctx.fillStyle = '#ec4899';
-        ctx.font = 'bold 14px "Segoe UI", sans-serif';
-        ctx.textAlign = 'left';
-        
-        if (vista.mode === 'promo3x2') {
-          ctx.fillText(`PROMO 3×2: ${pr.totalCuotas}`, 12, yStart);
-          ctx.fillStyle = '#34d399';
-          ctx.font = '400 11px "Segoe UI", sans-serif';
-          ctx.fillText(`3 cuotas de ${pr.cuota} · Ahorrás ${pr.ahorro}`, 12, yStart + 20);
-        } else if (vista.mode === 'total') {
-          ctx.fillText(`TOTAL: ${pr.totalCuotas}`, 12, yStart);
-          ctx.fillStyle = '#34d399';
-          ctx.font = '400 11px "Segoe UI", sans-serif';
-          ctx.fillText(`${pr.cuotas} cuotas de ${pr.cuota}`, 12, yStart + 20);
+      // Update the preview container
+      const container = this.shadowRoot?.querySelector(`#${previewContainerId}`);
+      if (container) {
+        container.innerHTML = '';
+        if (previewDataURL) {
+          container.appendChild(h('img', {
+            src: previewDataURL,
+            alt: `Preview real de ${post.titulo}`,
+            style: 'border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.5);background:#090909;border:1px solid #222;max-width:100%;width:100%;height:auto;aspect-ratio:9/16;object-fit:cover'
+          }));
         } else {
-          ctx.fillText(`${pr.cuota} × ${pr.cuotas}`, 12, yStart);
-          ctx.fillStyle = '#34d399';
-          ctx.font = '400 11px "Segoe UI", sans-serif';
-          ctx.fillText(`Total ${pr.totalCuotas} · Efectivo ${pr.contado}`, 12, yStart + 20);
+          container.appendChild(h('div', {
+            style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px',
+            textContent: previewError ? 'Error generando preview' : 'Generando preview...'
+          }));
         }
-      } else if (vista.template === 'canciones-grid') {
-        ctx.fillStyle = '#34d399';
-        ctx.font = '500 12px "Segoe UI", sans-serif';
-        ctx.fillText(`📱 Grid ${p.songsGridCount || 12} portadas`, 12, yStart);
-      } else {
-        // Editorial/impacto/minimal
-        ctx.fillStyle = '#ec4899';
-        ctx.font = '500 12px "Segoe UI", sans-serif';
-        ctx.fillText('📝 Editorial / Contenido', 12, yStart);
+        // Update label
+        const label = container.nextElementSibling;
+        if (label) {
+          label.textContent = previewDataURL ? '✨ Preview real (1080×1920)' : '⚠ Preview no disponible';
+          label.textContent += ' · ' + tplIcon + ' ' + tplLabel + ' · ' + (vista.mode || vista.template);
+        }
       }
-      
-      // CTA line
-      const ctaY = H - 50;
-      const ctaText = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
-      ctx.fillStyle = '#ec4899';
-      ctx.font = 'bold 11px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(ctaText.slice(0, 30), W/2, ctaY);
-      
-      // Bottom handle
-      ctx.fillStyle = '#555';
-      ctx.font = '400 9px "Segoe UI", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('@elbunkerprod', 12, H - 10);
-      ctx.textAlign = 'right';
-      ctx.fillText('www.elbunker.com.ar', W - 12, H - 10);
-    }
-    // Draw preview on canvas after render
-    setTimeout(() => {
-      const canvas = this.shadowRoot?.getElementById?.(previewCanvasId) || document.getElementById(previewCanvasId);
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        const W = 200, H = 355;
-        canvas.width = W; canvas.height = H;
-        ctx.fillStyle = '#090909';
-        ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = '#ec4899';
-        ctx.font = 'bold 18px "Segoe UI", sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('EL BÚNKER', 12, 28);
-        ctx.fillStyle = '#34d399';
-        ctx.font = '500 10px "Segoe UI", sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText(tplLabel, W - 12, 28);
-        ctx.fillStyle = '#fafafa';
-        ctx.font = 'bold 16px "Segoe UI", sans-serif';
-        ctx.textAlign = 'left';
-        const headline = vista.headline || p.titulo;
-        ctx.fillText(headline.slice(0, 22), 12, 60);
-        if (vista.subline) {
-          ctx.fillStyle = '#a3a3a3';
-          ctx.font = '400 11px "Segoe UI", sans-serif';
-          ctx.fillText(vista.subline.slice(0, 35), 12, 100);
-        }
-        if (vista.template === 'servicio-precio' && vista.precio) {
-          const pr = vista.precio;
-          ctx.fillStyle = '#ec4899';
-          ctx.font = 'bold 14px "Segoe UI", sans-serif';
-          ctx.textAlign = 'left';
-          if (vista.mode === 'promo3x2') {
-            ctx.fillText(`PROMO 3×2: ${pr.totalCuotas}`, 12, 140);
-            ctx.fillStyle = '#34d399';
-            ctx.font = '400 11px "Segoe UI", sans-serif';
-            ctx.fillText(`3 cuotas de ${pr.cuota} · Ahorrás ${pr.ahorro}`, 12, 160);
-          } else if (vista.mode === 'total') {
-            ctx.fillText(`TOTAL: ${pr.totalCuotas}`, 12, 140);
-            ctx.fillStyle = '#34d399';
-            ctx.font = '400 11px "Segoe UI", sans-serif';
-            ctx.fillText(`${pr.cuotas} cuotas de ${pr.cuota}`, 12, 160);
-          } else {
-            ctx.fillText(`${pr.cuota} × ${pr.cuotas}`, 12, 140);
-            ctx.fillStyle = '#34d399';
-            ctx.font = '400 11px "Segoe UI", sans-serif';
-            ctx.fillText(`Total ${pr.totalCuotas} · Efectivo ${pr.contado}`, 12, 160);
-          }
-        } else if (vista.template === 'canciones-grid') {
-          ctx.fillStyle = '#34d399';
-          ctx.font = '500 12px "Segoe UI", sans-serif';
-          ctx.fillText(`📱 Grid ${p.songsGridCount || 12} portadas`, 12, 140);
-        } else {
-          ctx.fillStyle = '#ec4899';
-          ctx.font = '500 12px "Segoe UI", sans-serif';
-          ctx.fillText('📝 Editorial / Contenido', 12, 140);
-        }
-        const ctaText = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
-        ctx.fillStyle = '#ec4899';
-        ctx.font = 'bold 11px "Segoe UI", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(ctaText.slice(0, 30), W/2, 310);
-        ctx.fillStyle = '#555';
-        ctx.font = '400 9px "Segoe UI", sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('@elbunkerprod', 12, H - 10);
-        ctx.textAlign = 'right';
-        ctx.fillText('www.elbunker.com.ar', W - 12, H - 10);
-      }
-    }, 100);
-    
-    if (isCustom) {
-      actions.push(h('button', { 
-        textContent: '🗑 Eliminar', 
-        style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
-        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(p.id); }
-      }));
-    }
-    
-    return h('article', { className: p.tipo },
-      h('strong', { textContent: p.titulo }),
-      
-      // VISUAL PREVIEW CANVAS
-      h('div', { style: 'margin-bottom:12px;text-align:center' },
-        h('canvas', { 
-          id: previewCanvasId, 
-          width: 200, height: 355,
-          style: 'border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.5);background:#090909;border:1px solid #222;max-width:100%' 
-        }),
-        h('div', { style: 'margin-top:6px;font-size:11px;color:#666' }, tplIcon + ' ' + tplLabel + ' · ' + (vista.mode || vista.template))
-      ),
-      
+    };
+
+    // Start loading preview immediately (don't await)
+    loadRealPreview();
+
+    // Initial preview container (will be replaced by loadRealPreview)
+    const previewContainer = h('div', {
+      id: previewContainerId,
+      style: 'margin-bottom:12px;text-align:center'
+    }, h('div', {
+      style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px',
+      textContent: 'Generando preview real...'
+    }));
+
+    const previewLabel = h('div', {
+      style: 'margin-top:6px;font-size:11px;color:#666'
+    }, '⏳ Cargando preview real...');
+
+    // Build the article
+    const article = h('article', { className: post.tipo },
+      h('strong', { textContent: post.titulo }),
+
+      // REAL STORY PREVIEW - using offscreen rendered image
+      previewContainer,
+      previewLabel,
+
       // Quick CTA copy
       h('div', { style: 'margin-bottom:8px;padding:8px 12px;background:rgba(236,72,153,.1);border-radius:6px;border:1px solid rgba(236,72,153,.3);font-size:12px;color:#ec4899;font-weight:600;display:flex;align-items:center;gap:8px' },
-        h('span', { style: 'flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, 
+        h('span', { style: 'flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
           (vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`).slice(0, 50)
         ),
         h('button', { textContent: '📋', onclick: copyCTA, style: 'padding:2px 8px;font-size:11px;background:#1a1a1a;border:1px solid #333;border-radius:4px;cursor:pointer', title: 'Copiar CTA' })
       ),
-      
+
       // EDIT FORM
+      h('div', { className: 'row' },
+        h('input', { type: 'datetime-local', ariaLabel: 'Fecha', value: post.scheduled_at.slice(0, 16),
+          onchange: (e) => e.target.value && cambiar({ scheduled_at: `${e.target.value}:00-03:00` }) }),
+        h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
+          h('option', { value: '', textContent: 'Sin precio' }),
+          ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre }))),
+        h('input', { type: 'number', min: 0, max: 90, value: post.off, ariaLabel: '% de descuento',
+          onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
+        h('span', { textContent: '% off' })),
+      h('textarea', { rows: 2, value: post.caption, ariaLabel: 'Texto', onchange: (e) => this.set_(post.id, { caption: e.target.value }) }),
+      h('div', { className: 'row' },
+        h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
+          ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent }))),
+        isCustom && post.plantillaGuardada ? h('span', { className: 'precio', style: 'font-size:11px;color:#5AA9FF', textContent: '💾 Plantilla guardada' }) : ''),
+      h('div', { className: 'precio' }, h('b', { textContent: vista.headline }), h('div', { textContent: vista.subline })),
+      h('div', { className: 'row' },
+        h('label', {}, 'Consultas ', h('input', { type: 'number', min: 0, value: post.consultas || 0, onchange: (e) => cambiar({ consultas: Number(e.target.value) || 0 }) })),
+        h('label', {}, 'Ventas ', h('input', { type: 'number', min: 0, value: post.ventas || 0, onchange: (e) => cambiar({ ventas: Number(e.target.value) || 0 }) }))),
+      h('div', { className: 'row' }, ...actions)
+    );
+
+    // Set select values after creation
+    const serviceSelect = article.querySelector('select[aria-label="Servicio"]');
+    if (serviceSelect) serviceSelect.value = post.servicio || '';
+
+    const varianteSelect = article.querySelector('select[aria-label="Variante"]');
+    if (varianteSelect) varianteSelect.value = post.variante || 'cuota';
+
+    return article;
+  }
+
+  // Synchronous card for backward compatibility - now uses async preview loading
+  card(p) {
+    // Return a placeholder article that will be replaced by async version
+    // This is a temporary fallback - the list view should use _crearTarjetaLista
+    const vista = plantillaDe(p);
+    const isCustom = p.tipo === 'custom';
+    const cambiar = (patch) => { this.set_(p.id, patch); this.render(); };
+    const precio = precioDe(p);
+
+    const templateIcons = {
+      'servicio-precio': '💜',
+      'editorial': '🟣',
+      'canciones-grid': '🟢',
+      'impacto': '🔴',
+      'minimal': '🟠',
+      'agenda': '🔵',
+    };
+    const templateLabels = {
+      'servicio-precio': 'Servicio + Precio',
+      'editorial': 'Editorial',
+      'canciones-grid': 'Grid Canciones',
+      'impacto': 'Impacto',
+      'minimal': 'Minimal',
+      'agenda': 'Agenda',
+    };
+    const tplIcon = templateIcons[vista.template] || '📄';
+    const tplLabel = templateLabels[vista.template] || vista.template;
+
+    const copyCTA = () => {
+      const txt = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
+      navigator.clipboard.writeText(txt)
+        .then(() => this._toast('CTA copiado'))
+        .catch(() => this._toast('Error copiando', true));
+    };
+
+    const actions = [
+      h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(p) }),
+      h('button', { textContent: '📝 CTA', onclick: copyCTA, title: 'Copiar texto CTA' }),
+    ];
+
+    if (isCustom) {
+      actions.push(h('button', {
+        textContent: '🗑 Eliminar',
+        style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
+        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(p.id); }
+      }));
+    }
+
+    // Placeholder for real preview (will load async)
+    const previewContainerId = `preview-${p.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
+    const previewContainer = h('div', { style: 'margin-bottom:12px;text-align:center' },
+      h('div', {
+        id: previewContainerId,
+        style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px;max-width:100%'
+      }, 'Generando preview real...'),
+      h('div', { style: 'margin-top:6px;font-size:11px;color:#666' }, '⏳ Cargando preview real...')
+    );
+
+    // Load real preview async
+    setTimeout(async () => {
+      try {
+        const dataURL = await IgStoryComposer.renderOffscreenDataURL(vista, {
+          width: 1080,
+          ratio: vista.ratio || '9:16'
+        });
+        const container = this.shadowRoot?.querySelector(`#${previewContainerId}`);
+        if (container) {
+          container.innerHTML = '';
+          container.appendChild(h('img', {
+            src: dataURL,
+            alt: `Preview real de ${p.titulo}`,
+            style: 'border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.5);background:#090909;border:1px solid #222;max-width:100%;width:100%;height:auto;aspect-ratio:9/16;object-fit:cover'
+          }));
+          const label = container.nextElementSibling;
+          if (label) {
+            label.textContent = '✨ Preview real (1080×1920) · ' + tplIcon + ' ' + tplLabel + ' · ' + (vista.mode || vista.template);
+          }
+        }
+      } catch (e) {
+        console.error('[Calendar] Preview render failed:', e);
+        const container = this.shadowRoot?.querySelector(`#${previewContainerId}`);
+        if (container) {
+          container.innerHTML = '';
+          container.appendChild(h('div', {
+            style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#f87171;font-size:12px',
+            textContent: 'Error generando preview'
+          }));
+        }
+      }
+    }, 0);
+
+    return h('article', { className: p.tipo },
+      h('strong', { textContent: p.titulo }),
+      previewContainer,
+      h('div', { style: 'margin-bottom:8px;padding:8px 12px;background:rgba(236,72,153,.1);border-radius:6px;border:1px solid rgba(236,72,153,.3);font-size:12px;color:#ec4899;font-weight:600;display:flex;align-items:center;gap:8px' },
+        h('span', { style: 'flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
+          (vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`).slice(0, 50)
+        ),
+        h('button', { textContent: '📋', onclick: copyCTA, style: 'padding:2px 8px;font-size:11px;background:#1a1a1a;border:1px solid #333;border-radius:4px;cursor:pointer', title: 'Copiar CTA' })
+      ),
       h('div', { className: 'row' },
         h('input', { type: 'datetime-local', ariaLabel: 'Fecha', value: p.scheduled_at.slice(0, 16),
           onchange: (e) => e.target.value && cambiar({ scheduled_at: `${e.target.value}:00-03:00` }) }),
-        select,
+        h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
+          h('option', { value: '', textContent: 'Sin precio' }),
+          ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre }))),
         h('input', { type: 'number', min: 0, max: 90, value: p.off, ariaLabel: '% de descuento',
           onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
         h('span', { textContent: '% off' })),
       h('textarea', { rows: 2, value: p.caption, ariaLabel: 'Texto', onchange: (e) => this.set_(p.id, { caption: e.target.value }) }),
-      h('div', { className: 'row' }, variante,
+      h('div', { className: 'row' },
+        h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
+          ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent }))),
         isCustom && p.plantillaGuardada ? h('span', { className: 'precio', style: 'font-size:11px;color:#5AA9FF', textContent: '💾 Plantilla guardada' }) : ''),
       precio ? h('div', { className: 'precio' }, h('b', { textContent: vista.headline }), h('div', { textContent: vista.subline })) : '',
-      h('div', { className: 'row' }, numero('consultas', 'Consultas'), numero('ventas', 'Ventas')),
-      h('div', { className: 'row' }, ...actions));
+      h('div', { className: 'row' },
+        h('label', {}, 'Consultas ', h('input', { type: 'number', min: 0, value: p.consultas || 0, onchange: (e) => cambiar({ consultas: Number(e.target.value) || 0 }) })),
+        h('label', {}, 'Ventas ', h('input', { type: 'number', min: 0, value: p.ventas || 0, onchange: (e) => cambiar({ ventas: Number(e.target.value) || 0 }) }))),
+      h('div', { className: 'row' }, ...actions)
+    );
   }
 
-  render() {
+  async render() {
     const mm = `${this.year}-${String(this.mes + 1).padStart(2, '0')}`;
     const nombre = new Date(this.year, this.mes, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
     const mover = (n) => { this.mes = (this.mes + n + 12) % 12; this.render(); };
@@ -861,9 +873,16 @@ class IgCalendar extends HTMLElement {
       h('button', { textContent: 'Lista', className: this.vista === 'lista' ? 'active' : '', onclick: () => { this.vista = 'lista'; this.render(); } }));
     // Preservar el overlay abierto (morph) entre re-renders
     const overlayPrevio = this.shadowRoot.querySelector('.overlay');
-    const contenido = this.vista === 'mes'
-      ? [this._gridMes(mm)]
-      : this.posts.filter((p) => p.scheduled_at.startsWith(mm)).map((p) => this.card(p));
+    
+    let contenido;
+    if (this.vista === 'mes') {
+      contenido = [this._gridMes(mm)];
+    } else {
+      // List view: use async _crearTarjetaLista for REAL previews
+      const postsDelMes = this.posts.filter((p) => p.scheduled_at.startsWith(mm));
+      contenido = await Promise.all(postsDelMes.map((p) => this._crearTarjetaLista(p)));
+    }
+    
     this.shadowRoot.replaceChildren(
       h('style', { textContent: CSS }),
       h('header', {},

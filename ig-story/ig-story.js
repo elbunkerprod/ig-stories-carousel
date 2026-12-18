@@ -1839,4 +1839,10 @@ export class IgStoryComposer extends HTMLElement {
 }
 
 if (!customElements.get('ig-story-composer')) customElements.define('ig-story-composer', IgStoryComposer);
+
+// Expose class globally for offscreen rendering from other apps
+if (typeof window !== 'undefined') {
+  window.IgStoryComposer = IgStoryComposer;
+}
+
 export default IgStoryComposer;
