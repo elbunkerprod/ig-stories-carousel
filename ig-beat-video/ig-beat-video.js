@@ -157,7 +157,7 @@ const DEFAULT_CONFIG = {
   showVisualizer: true,
   grain: true,
   fadeOut: true,
-  monitor: true,
+  monitor: false,
   showMercadoPago: true,
 };
 
@@ -309,7 +309,7 @@ export class BeatVideoComposer extends HTMLElement {
     this.canvas.width=ASPECTS[this.config.aspect].W;
     this.canvas.height=ASPECTS[this.config.aspect].H;
     this.canvas.setAttribute("role","img");this.canvas.setAttribute("aria-label","Video beat preview");
-    this.audio=document.createElement("audio");this.audio.preload="auto";this.audio.playsInline=true;this.audio.crossOrigin="anonymous";
+    this.audio=document.createElement("audio");this.audio.preload="auto";this.audio.playsInline=true;this.audio.crossOrigin="anonymous";this.audio.muted=true;
     this.shadowRoot.append(st,this.canvas,this.audio);
     this.ctx=this.canvas.getContext("2d");
     this._noise=[makeNoiseTile(),makeNoiseTile(),makeNoiseTile()];
