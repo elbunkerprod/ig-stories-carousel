@@ -144,8 +144,9 @@ export function plantillaDe(post) {
     ? `Por separado ${formatearPrecio(totalIndividual)} · Ahorrás ${formatearPrecio(ahorroPack)}${svc?.ahorroVsIndividualPct ? ` (${svc.ahorroVsIndividualPct}%)` : ''}.`
     : '';
   // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
-  const out = { headline: post.titulo, subline: post.caption, cta: base?.cta || 'Escribinos',
-    promo: false, promoText: '', template: 'editorial', precio: null, precioLine: '', keyword: 'INFO',
+  const out = { headline: post.titulo, subline: post.caption, eyebrow: post.caption, cta: base?.cta || 'Reservá tu fecha',
+    promo: false, promoText: '', template: 'editorial', precio: null, precioLine: '', keyword: base?.keyword || svc?.keyword || 'INFO',
+    bonoIncluido: v === 'bono',
     features: Array.isArray(svc?.desglose)
       ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
       : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4) };
@@ -154,10 +155,13 @@ export function plantillaDe(post) {
   out.template = 'servicio-precio';
   out.headline = p.servicio;
   out.cta = base?.cta || out.cta;
-  out.keyword = base?.keyword || svc?.keyword || 'INFO';
+  out.keyword = base?.keyword || svc?.keyword || (post.servicio === 'pack-completo' ? 'PACK' : 'INFO');
   out.precio = {
     cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado,
-    antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct,
+    antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct, cft: p.cft,
+    porSeparado: totalIndividual ? formatearPrecio(totalIndividual) : '',
+    ahorroIndividual: totalIndividual ? formatearPrecio(ahorroPack) : '',
+    ahorroIndividualPct: totalIndividual ? (svc?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
   };
   if (v === 'cuota') {
     out.precioLine = `${p.cuota} × ${p.cuotas}`;

@@ -51,7 +51,7 @@ function _precioServicio(servicioId, off = 0) {
   const q = Math.round((totalCuotas * k) / cuotas);
   const f = (v) => formatearPrecio(v, moneda);
   // CFTEA contra el precio de lista (las cuotas son "sin interés"); el descuento de contado es un descuento, no un financing.
-  return { nombre: s.nombre, cta: s.template?.cta || 'Escribinos', off, cuotas, antes: f(contado), contado: f(c), cuota: f(q), total: f(q * cuotas), cft: _cftea(Math.round(totalCuotas * k), q, cuotas), ahorro: f(Math.max(0, (q * cuotas) - c)), _num: { antes: contado, contado: c, cuota: q, total: q * cuotas, ahorro: Math.max(0, (q * cuotas) - c) } };
+  return { nombre: s.nombre, cta: s.template?.cta || 'Reservá tu fecha', off, cuotas, antes: f(contado), contado: f(c), cuota: f(q), total: f(q * cuotas), cft: _cftea(Math.round(totalCuotas * k), q, cuotas), ahorro: f(Math.max(0, (q * cuotas) - c)), _num: { antes: contado, contado: c, cuota: q, total: q * cuotas, ahorro: Math.max(0, (q * cuotas) - c) } };
 }
 function _plantillaOferta(servicioId, variante='cuota', off=0) {
   const p = _precioServicio(servicioId, off);
@@ -69,10 +69,16 @@ function _plantillaOferta(servicioId, variante='cuota', off=0) {
   const features = Array.isArray(s?.desglose)
     ? s.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio, moneda)}`)
     : (Array.isArray(s?.caracteristicas) ? s.caracteristicas : (s?.inclusions || [])).slice(0, 4);
-  const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', headline: p.nombre, precioLine: '', features };
+  const out = { cta: p.cta, promo: off > 0, promoText: off > 0 ? `${off}% OFF` : `${p.cuotas} cuotas sin interés`, template: 'servicio-precio', headline: p.nombre, precioLine: '', eyebrow: '', bonoIncluido: variante === 'bono', features };
   const ahorroPct = p._num.total ? Math.round((p._num.ahorro / p._num.total) * 100) : 0;
-  out.precio = { cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado, antes: p.antes, ahorro: p.ahorro, ahorroPct };
-  out.keyword = s?.template?.keyword || s?.keyword || 'INFO';
+  out.precio = {
+    cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado, antes: p.antes,
+    ahorro: p.ahorro, ahorroPct, cft: p.cft,
+    porSeparado: totalIndividual ? formatearPrecio(totalIndividual, moneda) : '',
+    ahorroIndividual: totalIndividual ? formatearPrecio(ahorroPack, moneda) : '',
+    ahorroIndividualPct: totalIndividual ? (s?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
+  };
+  out.keyword = s?.template?.keyword || s?.keyword || (servicioId === 'pack-completo' ? 'PACK' : 'INFO');
   if (variante === 'cuota') { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + legal; }
   else if (variante === 'contado') { out.precioLine = p.contado; out.subline = packLine + (off > 0 ? `Antes ${p.antes}. ` : '') + `${legal}. Ahorrás ${p.ahorro}.`; }
   else { out.precioLine = `${p.cuota} × ${p.cuotas}`; out.subline = packLine + `Bono incluido. ${legal}`; }
@@ -630,13 +636,10 @@ export class IgStoryComposer extends HTMLElement {
       }
     }
     if (s.template === 'servicio-precio' && s.cta && effectiveCtaUrl) {
-      // CTA del template servicio-precio: caja + botón "Enviar mensaje"
-      const btnW = S(300), btnH = S(64);
-      const btnX = W / 2 - btnW / 2;
-      const boxH = S(168);
-      const boxY = safeBottom - S(110) - boxH;
-      const btnY = boxY + boxH - btnH - S(18);
-      if (x >= btnX && x <= btnX + btnW && y >= btnY && y <= btnY + btnH) {
+      // CTA del template servicio-precio: toda la caja es clickeable
+      const boxX = S(90), boxW = W - S(180), boxH = S(150);
+      const boxY = safeBottom - S(120) - boxH;
+      if (x >= boxX && x <= boxX + boxW && y >= boxY && y <= boxY + boxH) {
         window.open(effectiveCtaUrl, '_blank', 'noopener,noreferrer');
       }
     }
@@ -894,137 +897,195 @@ export class IgStoryComposer extends HTMLElement {
     }
 
     if (s.template === 'servicio-precio') {
-      // Colores ya calculados en _render: accent, inverse, txt, muted, dark.
       const P = s.precio || null;
-      const contentBottom = safeBottom - S(310);
+      const padX = S(90);
+      const maxW = W - padX * 2;
+      const cboxH = S(150);
+      const cboxX = padX, cboxW = maxW;
+      const cboxY = safeBottom - S(120) - cboxH;
+      const contentBottom = cboxY - S(44);
 
       // --- Marca + sitio web ---
-      this._drawBrand(ctx, S(90), safeTop, S(330), S(120), 'left');
+      this._drawBrand(ctx, padX, safeTop, S(330), S(110), 'left');
       if (s.web) {
-        ctx.font = `700 ${S(18)}px ${FONT}`;
-        const w = ctx.measureText(s.web).width;
-        const bx = W - S(90) - w - S(28);
-        ctx.fillStyle = accent; roundRect(ctx, bx, safeTop + S(36), w + S(28), S(44), S(22)); ctx.fill();
-        ctx.fillStyle = inverse; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(s.web, bx + S(14), safeTop + S(58));
+        const wf = fitText(ctx, s.web, S(430), 1, S(24), S(18), 600);
+        ctx.fillStyle = muted; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+        ctx.font = `600 ${wf.size}px ${FONT}`;
+        ctx.fillText(wf.lines[0] || '', W - padX, safeTop + S(46));
       }
 
-      let cursorY = safeTop + S(170);
+      let cursorY = safeTop + S(156);
 
-      // --- Titular (el servicio es el protagonista) ---
-      const t = fitText(ctx, String(s.headline || '').toUpperCase(), S(880), 2, S(74), S(46), 800);
-      ctx.fillStyle = txt; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.font = `800 ${t.size}px ${FONT}`;
-      t.lines.forEach((ln, i) => ctx.fillText(ln, W / 2, cursorY + i * t.size * 1.12));
-      cursorY += t.lines.length * t.size * 1.12 + S(26);
-
-      // --- Badge promo / cuotas ---
-      const badge = String(s.promoText || '');
+      // --- Badge superior (caption / promo) ---
+      const badge = String(s.eyebrow || s.promoText || '').trim().toUpperCase();
       if (badge) {
-        ctx.font = `800 ${S(23)}px ${FONT}`;
-        const bw = ctx.measureText(badge).width + S(52);
-        const bh = S(56);
-        const bx = W / 2 - bw / 2;
-        ctx.fillStyle = accent; roundRect(ctx, bx, cursorY, bw, bh, bh / 2); ctx.fill();
-        ctx.fillStyle = inverse; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(badge, W / 2, cursorY + bh / 2);
-        cursorY += bh + S(30);
+        const bf = fitText(ctx, badge, maxW - S(52), 1, S(21), S(14), 700);
+        ctx.font = `700 ${bf.size}px ${FONT}`;
+        const bw = Math.min(maxW, ctx.measureText(bf.lines[0] || '').width + S(44));
+        const bh = S(48);
+        ctx.fillStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.08)';
+        roundRect(ctx, padX, cursorY, bw, bh, bh / 2); ctx.fill();
+        ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(bf.lines[0] || '', padX + S(22), cursorY + bh / 2);
+        cursorY += bh + S(26);
       }
+
+      // --- Titular ---
+      const t = fitText(ctx, String(s.headline || '').toUpperCase(), maxW, 2, S(82), S(46), 900);
+      ctx.fillStyle = txt; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.font = `900 ${t.size}px ${FONT}`;
+      t.lines.forEach((ln, i) => ctx.fillText(ln, padX, cursorY + i * t.size * 1.04));
+      cursorY += t.lines.length * t.size * 1.04 + S(34);
 
       // --- Bloque de precio ---
-      const cardX = S(90);
-      const cardW = W - S(180);
       if (P) {
-        const cardH = S(330);
-        const cardY = cursorY;
-        ctx.fillStyle = dark ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.04)';
-        roundRect(ctx, cardX, cardY, cardW, cardH, S(30)); ctx.fill();
-        ctx.strokeStyle = dark ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.16)';
-        ctx.lineWidth = 2; roundRect(ctx, cardX, cardY, cardW, cardH, S(30)); ctx.stroke();
-
+        const cardW = S(320), cardH = S(146);
+        const showSave = Boolean(P.ahorroIndividual || P.ahorro);
+        const priceMaxW = showSave ? maxW - cardW - S(32) : maxW;
         const main = s.precioLine || (P.cuota ? `${P.cuota} × ${P.cuotas}` : '');
-        ctx.textAlign = 'center';
+        const priceY = cursorY;
+
+        if (showSave) {
+          const cx = W - padX - cardW, cy = priceY - S(8);
+          ctx.fillStyle = dark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.05)';
+          roundRect(ctx, cx, cy, cardW, cardH, S(20)); ctx.fill();
+          ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2, S(2.5));
+          roundRect(ctx, cx, cy, cardW, cardH, S(20)); ctx.stroke();
+
+          ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          ctx.fillStyle = muted; ctx.font = `700 ${S(17)}px ${FONT}`;
+          ctx.fillText('AHORRÁS', cx + cardW / 2, cy + S(18));
+
+          const saveAmt = P.ahorroIndividual || P.ahorro;
+          const sf = fitText(ctx, saveAmt, cardW - S(36), 1, S(42), S(28), 800);
+          ctx.fillStyle = accent; ctx.font = `800 ${sf.size}px ${FONT}`;
+          ctx.fillText(sf.lines[0] || '', cx + cardW / 2, cy + S(42));
+
+          const subTxt = P.ahorroIndividualPct
+            ? `${P.ahorroIndividualPct}% OFF vs. por separado`
+            : `${P.ahorroPct || 0}% OFF pagando contado`;
+          const subF = fitText(ctx, subTxt, cardW - S(28), 1, S(18), S(12), 600);
+          ctx.fillStyle = muted; ctx.font = `600 ${subF.size}px ${FONT}`;
+          ctx.fillText(subF.lines[0] || '', cx + cardW / 2, cy + S(106));
+        }
+
         if (main) {
-          ctx.fillStyle = txt; ctx.textBaseline = 'top';
-          const ms = fitText(ctx, main, cardW - S(80), 1, S(70), S(40), 800);
-          ctx.font = `800 ${ms.size}px ${FONT}`;
-          ctx.fillText(ms.lines[0], W / 2, cardY + S(34));
-        }
-        if (P.totalCuotas) {
-          ctx.fillStyle = muted; ctx.textBaseline = 'top';
-          ctx.font = `600 ${S(25)}px ${FONT}`;
-          ctx.fillText(`Total ${P.totalCuotas} · ${P.cuotas} cuotas sin interés`, W / 2, cardY + S(124));
+          const mf = fitText(ctx, main, priceMaxW, 1, S(76), S(40), 900);
+          ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.font = `900 ${mf.size}px ${FONT}`;
+          ctx.fillText(mf.lines[0] || '', padX, priceY);
         }
 
-        ctx.strokeStyle = dark ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.12)';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(cardX + S(50), cardY + S(186)); ctx.lineTo(cardX + cardW - S(50), cardY + S(186)); ctx.stroke();
+        const detail = `${P.cuotas || 3} cuotas de ${P.cuota} · Total ${P.totalCuotas}`;
+        const df = fitText(ctx, detail, priceMaxW, 1, S(23), S(15), 500);
+        ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.font = `500 ${df.size}px ${FONT}`;
+        ctx.fillText(df.lines[0] || '', padX, priceY + S(92));
 
-        ctx.fillStyle = accent; ctx.textBaseline = 'top';
-        ctx.font = `800 ${S(40)}px ${FONT}`;
-        ctx.fillText(`Contado ${P.contado}`, W / 2, cardY + S(210));
-        ctx.fillStyle = muted; ctx.font = `500 ${S(23)}px ${FONT}`;
-        ctx.fillText(`Ahorrás ${P.ahorro} · Antes ${P.antes}`, W / 2, cardY + S(266));
+        cursorY = priceY + Math.max(cardH + S(8), S(126));
 
-        cursorY += cardH + S(28);
+        // Contado (si el precio grande no es ya el contado)
+        if (P.contado && main !== P.contado) {
+          const contText = `Contado ${P.contado}`;
+          const cf = fitText(ctx, contText, maxW * 0.55, 1, S(36), S(24), 800);
+          ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.font = `800 ${cf.size}px ${FONT}`;
+          ctx.fillText(cf.lines[0] || '', padX, cursorY);
+          if (P.ahorro) {
+            const cx2 = padX + ctx.measureText(cf.lines[0] || '').width + S(16);
+            ctx.fillStyle = muted; ctx.font = `500 ${S(22)}px ${FONT}`;
+            ctx.fillText(`Ahorrás ${P.ahorro}`, cx2, cursorY + S(10));
+          }
+          cursorY += S(50);
+        }
+
+        if (s.bonoIncluido) {
+          ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.font = `700 ${S(24)}px ${FONT}`;
+          ctx.fillText('Bono incluido', padX, cursorY);
+          cursorY += S(38);
+        }
+
+        if (P.porSeparado) {
+          const ptxt = `Por separado ${P.porSeparado}`;
+          const pf = fitText(ctx, ptxt, maxW * 0.7, 1, S(22), S(15), 500);
+          ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.font = `500 ${pf.size}px ${FONT}`;
+          const shown = pf.lines[0] || '';
+          ctx.fillText(shown, padX, cursorY);
+          const lw = ctx.measureText(shown).width;
+          ctx.strokeStyle = muted; ctx.lineWidth = Math.max(1.5, S(2));
+          ctx.beginPath();
+          ctx.moveTo(padX, cursorY + pf.size * 0.62); ctx.lineTo(padX + lw, cursorY + pf.size * 0.62);
+          ctx.stroke();
+          cursorY += S(36);
+        }
+
+        const legal = `CFTEA ${P.cft ?? 0}% · 3 cuotas sin interés`;
+        ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.font = `500 ${S(18)}px ${FONT}`;
+        ctx.fillText(legal, padX, cursorY);
+        cursorY += S(42);
       } else if (s.precioLine) {
-        ctx.fillStyle = accent; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         ctx.font = `800 ${S(64)}px ${FONT}`;
-        ctx.fillText(s.precioLine, W / 2, cursorY);
+        ctx.fillText(s.precioLine, padX, cursorY);
         cursorY += S(96);
       }
 
-      // --- Detalle legal breve ---
-      if (s.subline) {
-        const st = fitText(ctx, s.subline, S(880), 2, S(21), S(17), 500);
-        ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        ctx.font = `500 ${st.size}px ${FONT}`;
-        if (cursorY + st.lines.length * st.size * 1.32 < contentBottom - S(70)) {
-          st.lines.forEach((ln, i) => ctx.fillText(ln, W / 2, cursorY + i * st.size * 1.32));
-          cursorY += st.lines.length * st.size * 1.32 + S(22);
-        }
-      }
+      // --- Divisoria ---
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.10)';
+      ctx.lineWidth = Math.max(1, S(1.5));
+      ctx.beginPath(); ctx.moveTo(padX, cursorY); ctx.lineTo(W - padX, cursorY); ctx.stroke();
+      cursorY += S(26);
 
-      // --- Incluye (lista acotada para no invadir el CTA) ---
+      // --- Incluye ---
       const features = (Array.isArray(s.features) ? s.features : []).map((f) => String(f || '').trim()).filter(Boolean).slice(0, 5);
-      if (features.length) {
+      if (features.length && cursorY < contentBottom - S(40)) {
+        ctx.fillStyle = accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.font = `700 ${S(22)}px ${FONT}`;
+        ctx.fillText('Incluye:', padX, cursorY);
+        cursorY += S(34);
         features.forEach((f) => {
-          if (cursorY > contentBottom - S(46)) return;
-          const fl = fitText(ctx, f, S(830), 1, S(23), S(17), 500);
+          if (cursorY > contentBottom - S(24)) return;
+          const fl = fitText(ctx, f, maxW - S(26), 1, S(20), S(13), 500);
           ctx.fillStyle = accent;
-          ctx.beginPath(); ctx.arc(S(100), cursorY + S(13), S(5), 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(padX + S(7), cursorY + S(12), S(4.5), 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = txt; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
           ctx.font = `500 ${fl.size}px ${FONT}`;
-          ctx.fillText(fl.lines[0], S(124), cursorY);
-          cursorY += S(36);
+          ctx.fillText(fl.lines[0] || '', padX + S(24), cursorY);
+          cursorY += S(31);
         });
       }
 
       // --- CTA fijo arriba del pie ---
       const keyword = s.keyword || 'INFO';
-      const ctaText = `Escribinos '${keyword}' por DM y reservá tu fecha`;
-      const boxX = S(90), boxW = W - S(180), boxH = S(168);
-      const boxY = safeBottom - S(110) - boxH;
+      const ctaText = `Mandá "${keyword}" por DM y reservá tu fecha`;
       ctx.fillStyle = dark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.05)';
-      roundRect(ctx, boxX, boxY, boxW, boxH, S(24)); ctx.fill();
-      ctx.strokeStyle = accent; ctx.lineWidth = 2;
-      roundRect(ctx, boxX, boxY, boxW, boxH, S(24)); ctx.stroke();
+      roundRect(ctx, cboxX, cboxY, cboxW, cboxH, S(22)); ctx.fill();
+      ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2, S(2));
+      roundRect(ctx, cboxX, cboxY, cboxW, cboxH, S(22)); ctx.stroke();
 
-      const ct = fitText(ctx, ctaText, boxW - S(70), 1, S(25), S(18), 600);
+      const ct = fitText(ctx, ctaText, cboxW - S(56), 1, S(25), S(16), 600);
       ctx.fillStyle = txt; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       ctx.font = `600 ${ct.size}px ${FONT}`;
-      ctx.fillText(ct.lines[0], W / 2, boxY + S(24));
+      ctx.fillText(ct.lines[0] || '', W / 2, cboxY + S(22));
 
-      const btnW = S(300), btnH = S(64);
-      const btnX = W / 2 - btnW / 2, btnY = boxY + boxH - btnH - S(18);
+      const btnW = S(300), btnH = S(58);
+      const btnX = W / 2 - btnW / 2, btnY = cboxY + cboxH - btnH - S(16);
       ctx.fillStyle = accent; roundRect(ctx, btnX, btnY, btnW, btnH, btnH / 2); ctx.fill();
-      ctx.fillStyle = inverse; ctx.font = `800 ${S(23)}px ${FONT}`;
+      ctx.fillStyle = inverse; ctx.font = `800 ${S(21)}px ${FONT}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('Enviar mensaje', W / 2, btnY + btnH / 2);
 
       // --- Pie: handle + web ---
-      drawHandle(ctx, s.footer || '', S(90), safeBottom + S(20), S(24), 'left', muted, 500, s.web ? `${s.web}  ·  ` : '');
-    } else if (s.template === 'minimal') {
+      const footY = safeBottom + S(20);
+      drawHandle(ctx, s.footer || '', padX, footY, S(23), 'left', muted, 600);
+      if (s.web) {
+        ctx.fillStyle = muted; ctx.font = `500 ${S(22)}px ${FONT}`;
+        ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(s.web, W - padX, footY);
+      }
     } else if (s.template === 'minimal') {
       this._drawBrand(ctx, W - S(90), safeTop, S(320), S(110), 'right');
       const contact = [s.web, s.footer].filter(Boolean).join('  ·  ');

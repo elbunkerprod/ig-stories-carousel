@@ -156,8 +156,9 @@ export const SERVICIOS = [
     template: {
       headline: 'Pack Completo',
       subline: 'Por separado $365.000 — en el pack $250.000',
-      cta: 'Lo quiero — Escribinos',
+      cta: 'Lo quiero',
       promoText: '3 cuotas sin interés',
+      keyword: 'PACK',
       template: 'servicio-precio',
       theme: 'dark',
     },
@@ -179,7 +180,7 @@ export const PACK_FLYER = {
   ...SERVICIOS.find((s) => s.id === 'pack-completo'),
   headline: 'Pack Completo',
   totalIndividual: 365000,
-  cta: 'Lo quiero — Escribinos',
+  cta: 'Lo quiero',
 };
 
 // Helper para formatear precios con separador de miles
