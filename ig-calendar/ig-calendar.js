@@ -92,7 +92,7 @@ const FECHAS = [
 
   // MARZO
   ['03-07', 'Beat de la semana #7', 'Jersey club rápido, energía alta. Para reels y TikTok.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['03-08', 'Vuelta a la facu', 'Estudiantes: 20% off en mezcla y master + grabación.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
+  ['03-08', 'Vuelta a la facu', 'Estudiantes: promo especial en mezcla y master + grabación.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
   ['03-14', 'Beat de la semana #8', 'Lo-fi chill para estudiar/trabajar. Samples de jazz.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['03-21', 'Clase: Mastering en home studio', 'Loudness standards: -14 LUFS integrado, -1 dB true peak.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
   ['03-28', 'Beat de la semana #9', 'Phonk agresivo con cowbells. Estilo Memphis.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
@@ -108,7 +108,7 @@ const FECHAS = [
   // MAYO
   ['05-02', 'Beat de la semana #13', 'Drill melancólico. Piano triste + hi-hats rápidos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['05-09', 'Beat de la semana #14', 'Afro-house espiritual. Cantos en yoruba.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['05-10', 'Hot Sale', 'Hot Sale en el estudio: 30% off en packs completos.', PACK, 7, 'servicio-precio', 'total'],
+  ['05-10', 'Hot Sale', 'Hot Sale en el estudio: promo especial en packs completos.', PACK, 7, 'servicio-precio', 'total'],
   ['05-16', 'Clase: Automatizaciones que cuentan historias', 'Volume rides, filter sweeps, panning automático.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
   ['05-23', 'Beat de la semana #15', 'Reggaetón old school 2000s. Nostalgia pura.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['05-30', 'Beat de la semana #16', 'Hyperpop glitch. Vocales pitchadas, síntesis caótica.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
@@ -143,7 +143,7 @@ const FECHAS = [
   ['09-05', 'Beat de la semana #27', 'Phonk brasileño. Baile funk + trap.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['09-12', 'Beat de la semana #28', 'R&B alternativo. Harmónicas, grooves sueltos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['09-19', 'Clase: Reverbs y espacios', 'Pre-delay, decay, damping. Crear profundidad real.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['09-21', 'Día del Estudiante', 'Feliz primavera. 15% off en clases de producción.', 'clases-de-produccion-musical', 3, 'servicio-precio', 'promo3x2'],
+  ['09-21', 'Día del Estudiante', 'Feliz primavera. Promo especial en clases de producción.', 'clases-de-produccion-musical', 3, 'servicio-precio', 'promo3x2'],
   ['09-26', 'Beat de la semana #29', 'Corridos tumbados. Guitarras acústicas + 808s.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['09-30', 'Resumen septiembre: Grid de lanzamientos', '4 beats + 1 clase + promo estudiante.', '', 0, 'canciones-grid', 'cuota'],
 
@@ -157,18 +157,18 @@ const FECHAS = [
   ['10-31', 'Resumen octubre: Grid de lanzamientos', '5 beats + 1 clase + promo estacional + Día Madre.', '', 0, 'canciones-grid', 'cuota'],
 
   // NOVIEMBRE
-  ['11-01', 'Cyber Week', 'Cyber Week en el estudio: 40% off en todo.', PACK, 7, 'servicio-precio', 'total'],
+  ['11-01', 'Cyber Week', 'Cyber Week en el estudio: promo especial en todo.', PACK, 7, 'servicio-precio', 'total'],
   ['11-07', 'Beat de la semana #33', 'Indie pop. Guitarras jangly, baterías suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['11-14', 'Beat de la semana #34', 'Melodic techno. Arpegios hipnóticos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['11-21', 'Clase: Marketing musical para productores', 'Playlist pitching, reels, TikTok, email list.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
-  ['11-26', 'Black Friday', 'Solo hoy: 50% off en beats + horas gratis.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
+  ['11-26', 'Black Friday', 'Solo hoy: promo especial en beats + horas gratis.', 'mezcla-y-master-grabacion', 3, 'servicio-precio', 'promo3x2'],
   ['11-28', 'Beat de la semana #35', 'Trap melódico invernal. Pads cálidos, arpegios sutiles, 808s controlados.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['11-30', 'Resumen noviembre: Grid de lanzamientos', '4 beats + 1 clase + Cyber Week + Black Friday.', '', 0, 'canciones-grid', 'cuota'],
 
   // DICIEMBRE
   ['12-05', 'Beat de la semana #36', 'Trap minimalista. Espacio negativo, hi-hats precisos, sub-bass limpio.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
   ['12-12', 'Beat de la semana #37', 'Trap progresivo. Estructura no lineal, cambios de tempo, narrativa sonora.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
-  ['12-18', 'Gift cards de fin de año', 'Hasta el 24: gift cards con 20% extra.', PACK, 3, 'servicio-precio', 'total'],
+  ['12-18', 'Gift cards de fin de año', 'Hasta el 24: gift cards con bonus especial.', PACK, 3, 'servicio-precio', 'total'],
   ['12-19', 'Clase: Resumen 2025 + planning 2026', 'Lo que aprendimos, metas para el próximo año.', 'clases-de-produccion-musical', 0, 'editorial', 'cuota'],
   ['12-24', 'Beat de la semana #37', 'Ambient trap nocturno. Texturas evolutivas, field recordings, ritmo suspendido.', 'beat-personalizado', 0, 'impacto', 'cuota'],
   ['12-27', 'Gracias', 'Gracias por confiar este año. ¡Nos vemos en 2026!', '', 0, 'editorial', 'cuota'],

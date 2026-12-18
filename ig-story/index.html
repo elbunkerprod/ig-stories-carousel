@@ -639,6 +639,33 @@
 
     <ig-story-composer id="composer"></ig-story-composer>
 
+    <!-- Caption para Instagram - copiar y pegar -->
+    <details class="caption-box" style="margin-top: 18px; max-width: 560px;">
+      <summary style="cursor: pointer; font-size: 10px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--light); display: flex; align-items: center; gap: 8px;">
+        📋 Caption para Instagram Stories (copiar y pegar)
+      </summary>
+      <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+        <textarea 
+          id="igCaption" 
+          readonly 
+          style="flex: 1; min-width: 0; min-height: 120px; max-height: 280px; background: #08080a; border: 1px solid var(--line); border-radius: 9px; color: var(--white); padding: 12px; font: 12px 'Segoe UI', Inter, system-ui, sans-serif; line-height: 1.5; resize: vertical; outline: none;"
+          placeholder="Se genera desde el estado actual del composer..."
+        ></textarea>
+        <button 
+          id="copyCaptionBtn" 
+          type="button" 
+          class="btn" 
+          style="height: 40px; padding: 0 14px; font-size: 11px; white-space: nowrap; align-self: flex-start;"
+          title="Copiar al portapapeles"
+        >
+          📋 Copiar
+        </button>
+      </div>
+      <p style="margin: 8px 0 0; font-size: 10px; color: var(--light); line-height: 1.4;">
+        Incluye: headline, subline, CTA, handle, web, precio (si hay servicio), hashtags. Listo para pegar en Instagram Stories.
+      </p>
+    </details>
+
     <h2 style="color: var(--light); margin-top: 32px; font-size: 13px;">Integración</h2>
     <pre>&lt;script type="module" src="/ig-story/ig-story.js"&gt;&lt;/script&gt;
 &lt;ig-story-composer
@@ -682,6 +709,111 @@
       if (!btn.contains(e.target) && !panel.contains(e.target)) {
         panel.classList.remove('open');
         btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    // --- Caption box para Instagram Stories ---
+    const captionTA = document.getElementById('igCaption');
+    const copyCaptionBtn = document.getElementById('copyCaptionBtn');
+    const composerEl = document.getElementById('composer');
+
+    function buildStoryCaption() {
+      if (!composerEl?.getConfig) return '';
+      const cfg = composerEl.getConfig();
+      const lines = [];
+
+      // Headline principal
+      if (cfg.headline) lines.push(cfg.headline);
+      
+      // Subline / caption
+      if (cfg.subline) {
+        lines.push('');
+        lines.push(cfg.subline);
+      }
+
+      // CTA
+      if (cfg.cta) {
+        lines.push('');
+        lines.push(`👉 ${cfg.cta}`);
+      }
+
+      // Precio si hay servicio configurado
+      if (cfg.precioLine && cfg.precio) {
+        const p = cfg.precio;
+        lines.push('');
+        if (cfg.mode === 'promo3x2') {
+          lines.push(`💰 Promo 3×2: ${p.totalCuotas} (3 cuotas de ${p.cuota})`);
+          lines.push(`📉 Precio normal 3h: ${p.antes} — Ahorrás ${p.ahorro} (${p.ahorroPct}%)`);
+        } else if (cfg.mode === 'total') {
+          lines.push(`💰 Precio total: ${p.totalCuotas} (${p.cuotas} cuotas de ${p.cuota})`);
+        } else if (cfg.mode === 'contado') {
+          lines.push(`💰 Efectivo: ${p.contado}`);
+          if (p.ahorro) lines.push(`📉 Ahorrás ${p.ahorro} vs. ${p.antes}`);
+        } else {
+          lines.push(`💰 ${p.cuotas} cuotas de ${p.cuota} = Total ${p.totalCuotas}`);
+          if (p.contado) lines.push(`💵 Efectivo: ${p.contado} (ahorrás ${p.ahorro})`);
+        }
+      }
+
+      // Features / incluye
+      if (cfg.features?.length) {
+        lines.push('');
+        lines.push('✅ Incluye:');
+        cfg.features.slice(0, 4).forEach(f => lines.push(`• ${f}`));
+      }
+
+      // Handle y web
+      lines.push('');
+      if (cfg.footer) lines.push(cfg.footer);
+      if (cfg.web) lines.push(cfg.web);
+
+      // Keyword / CTA text
+      if (cfg.keyword) {
+        lines.push('');
+        lines.push(`🔑 Mandá "${cfg.keyword}" por DM`);
+      }
+
+      // Hashtags
+      lines.push('');
+      lines.push('#elbunker #produccionmusical #musica #beats #mezcla #mastering #homestudio #instagram #stories #reels');
+
+      return lines.join('\n');
+    }
+
+    function updateCaption() {
+      if (captionTA) captionTA.value = buildStoryCaption();
+    }
+
+    // Actualizar cuando cambie el composer
+    if (composerEl) {
+      composerEl.addEventListener('story:change', updateCaption);
+      customElements.whenDefined('ig-story-composer').then(() => {
+        setTimeout(updateCaption, 300);
+      });
+    }
+
+    // Inicial
+    updateCaption();
+
+    // Copiar al portapapeles
+    copyCaptionBtn?.addEventListener('click', async () => {
+      if (!captionTA) return;
+      try {
+        await navigator.clipboard.writeText(captionTA.value);
+        const original = copyCaptionBtn.textContent;
+        copyCaptionBtn.textContent = '✅ Copiado!';
+        copyCaptionBtn.style.background = 'rgba(52, 211, 153, 0.2)';
+        copyCaptionBtn.style.borderColor = 'rgba(52, 211, 153, 0.5)';
+        copyCaptionBtn.style.color = '#34d399';
+        setTimeout(() => {
+          copyCaptionBtn.textContent = original;
+          copyCaptionBtn.style.background = '';
+          copyCaptionBtn.style.borderColor = '';
+          copyCaptionBtn.style.color = '';
+        }, 1500);
+      } catch (e) {
+        copyCaptionBtn.textContent = '❌ Error';
+        setTimeout(() => copyCaptionBtn.textContent = '📋 Copiar', 1500);
       }
     });
   </script>

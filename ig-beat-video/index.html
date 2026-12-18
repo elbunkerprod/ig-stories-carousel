@@ -1484,6 +1484,33 @@
         <button id="simulatorBtn" type="button">Previsualizar en Simulador</button>
       </div>
 
+      <!-- Caption para Instagram - copiar y pegar -->
+      <details class="caption-box" style="margin-top: 18px; width: min(460px, 100%);">
+        <summary style="cursor: pointer; font-size: 10px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--light); display: flex; align-items: center; gap: 8px;">
+          📋 Caption para Instagram (copiar y pegar)
+        </summary>
+        <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+          <textarea 
+            id="igCaption" 
+            readonly 
+            style="flex: 1; min-width: 0; min-height: 120px; max-height: 280px; background: #08080a; border: 1px solid var(--line); border-radius: 9px; color: var(--white); padding: 12px; font: 12px 'Segoe UI', Inter, system-ui, sans-serif; line-height: 1.5; resize: vertical; outline: none;"
+            placeholder="Se genera automáticamente al elegir un beat..."
+          ></textarea>
+          <button 
+            id="copyCaptionBtn" 
+            type="button" 
+            class="btn" 
+            style="height: 40px; padding: 0 14px; font-size: 11px; white-space: nowrap; align-self: flex-start;"
+            title="Copiar al portapapeles"
+          >
+            📋 Copiar
+          </button>
+        </div>
+        <p style="margin: 8px 0 0; font-size: 10px; color: var(--light); line-height: 1.4;">
+          Incluye: título, BPM, handle, web, hashtags y créditos de audio. Listo para pegar en Instagram Reels.
+        </p>
+      </details>
+
       <div class="status" id="status" hidden></div>
 
       <div class="result" id="result" hidden></div>
@@ -1623,6 +1650,72 @@
       if (!btn.contains(e.target) && !panel.contains(e.target)) {
         panel.classList.remove('open');
         btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    // --- Caption box para Instagram ---
+    const captionTA = document.getElementById('igCaption');
+    const copyCaptionBtn = document.getElementById('copyCaptionBtn');
+
+    function buildCaption() {
+      const title = document.getElementById('titleInput')?.value?.trim() || document.getElementById('beatTitle')?.textContent?.trim() || '';
+      const bpm = document.getElementById('bpmInput')?.value?.trim() || '';
+      const handle = document.getElementById('handleInput')?.value?.trim() || '@elbunkerprod';
+      const web = document.getElementById('webInput')?.value?.trim() || 'www.elbunker.com.ar';
+      const brand = document.getElementById('brandInput')?.value?.trim() || 'El Búnker';
+      
+      const lines = [];
+      if (title) lines.push(title);
+      if (bpm) lines.push(`${bpm} BPM`);
+      lines.push('');
+      lines.push(`🎵 Producido en ${brand}`);
+      lines.push(`🔗 ${web}`);
+      lines.push(`👤 ${handle}`);
+      lines.push('');
+      lines.push('#beatmaker #produccionmusical #beats #instrumental #typebeat #trapbeats #hiphop #musica #elbunker #elbunkerprod');
+      
+      return lines.join('\n');
+    }
+
+    function updateCaption() {
+      if (captionTA) captionTA.value = buildCaption();
+    }
+
+    // Actualizar caption cuando cambien los inputs
+    ['titleInput', 'bpmInput', 'handleInput', 'webInput', 'brandInput'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', updateCaption);
+    });
+
+    // Actualizar al seleccionar beat (escuchar cambios en beatTitle)
+    const beatTitleEl = document.getElementById('beatTitle');
+    if (beatTitleEl) {
+      const observer = new MutationObserver(updateCaption);
+      observer.observe(beatTitleEl, { childList: true, subtree: true, characterData: true });
+    }
+
+    // Inicial
+    updateCaption();
+
+    // Copiar al portapapeles
+    copyCaptionBtn?.addEventListener('click', async () => {
+      if (!captionTA) return;
+      try {
+        await navigator.clipboard.writeText(captionTA.value);
+        const original = copyCaptionBtn.textContent;
+        copyCaptionBtn.textContent = '✅ Copiado!';
+        copyCaptionBtn.style.background = 'rgba(52, 211, 153, 0.2)';
+        copyCaptionBtn.style.borderColor = 'rgba(52, 211, 153, 0.5)';
+        copyCaptionBtn.style.color = '#34d399';
+        setTimeout(() => {
+          copyCaptionBtn.textContent = original;
+          copyCaptionBtn.style.background = '';
+          copyCaptionBtn.style.borderColor = '';
+          copyCaptionBtn.style.color = '';
+        }, 1500);
+      } catch (e) {
+        copyCaptionBtn.textContent = '❌ Error';
+        setTimeout(() => copyCaptionBtn.textContent = '📋 Copiar', 1500);
       }
     });
   </script>
