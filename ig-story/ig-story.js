@@ -1285,11 +1285,10 @@ export class IgStoryComposer extends HTMLElement {
       const st = fitText(ctx, s.subline, S(860), 2, S(32), S(24), 400);
       ctx.fillStyle = mutedColor; drawLines(ctx, st.lines, S(90), subY, st.size * 1.28, 'left');
 
-      // Glass CTA as text (no ghost button)
-      if (s.cta) {
+      // Glass CTA as text (no ghost button) - editorial: only if explicit ctaText provided
+      if (s.cta && s.ctaText) {
         const ctaY = safeBottom - S(64);
-        const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
-        drawGlassCTA(ctx, ctaText, W / 2, ctaY, S(850));
+        drawGlassCTA(ctx, s.ctaText, W / 2, ctaY, S(850));
       }
 
       // Footer
@@ -1319,11 +1318,10 @@ export class IgStoryComposer extends HTMLElement {
       const st = fitText(ctx, s.subline, S(850), 2, S(40), S(28), 400);
       ctx.fillStyle = mutedColor; drawLines(ctx, st.lines, W / 2, subY, st.size * 1.3, 'center');
 
-      // Glass CTA as text (no ghost button)
-      if (s.cta) {
+      // Glass CTA as text (no ghost button) - editorial: only if explicit ctaText provided
+      if (s.cta && s.ctaText) {
         const ctaY = safeBottom - S(64);
-        const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
-        drawGlassCTA(ctx, ctaText, W / 2, ctaY, S(850));
+        drawGlassCTA(ctx, s.ctaText, W / 2, ctaY, S(850));
       }
 
       const contact = [s.web, s.footer].filter(Boolean).join('  ·  ');
@@ -1607,11 +1605,10 @@ export class IgStoryComposer extends HTMLElement {
       const st = fitText(ctx, s.subline, S(880), 3, S(36), S(26), 400);
       ctx.fillStyle = mutedColor; drawLines(ctx, st.lines, S(90), subY, st.size * 1.3, 'left');
 
-      // Glass CTA as text (no ghost button)
-      if (s.cta) {
+      // Glass CTA as text (no ghost button) - minimal: only if explicit ctaText
+      if (s.cta && s.ctaText) {
         const ctaY = safeBottom - S(64);
-        const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
-        drawGlassCTA(ctx, ctaText, S(90) + S(400), ctaY, S(700));
+        drawGlassCTA(ctx, s.ctaText, S(90) + S(400), ctaY, S(700));
       }
     } else if (s.template === 'canciones-grid') {
       // Grid de canciones (portadas de lanzamientos)
@@ -1703,11 +1700,10 @@ export class IgStoryComposer extends HTMLElement {
         ctx.fillText('Cargando canciones...', W / 2, h / 2);
       }
 
-      // CTA
-      if (s.cta) {
+      // CTA - solo si explicit ctaText
+      if (s.cta && s.ctaText) {
         const ctaY = safeBottom - S(64);
-        const ctaText = s.ctaText || `Mandá "${s.keyword || 'INFO'}" por DM y reservá tu fecha`;
-        drawGlassCTA(ctx, ctaText, W / 2, ctaY, S(850));
+        drawGlassCTA(ctx, s.ctaText, W / 2, ctaY, S(850));
       }
 
       // Footer
