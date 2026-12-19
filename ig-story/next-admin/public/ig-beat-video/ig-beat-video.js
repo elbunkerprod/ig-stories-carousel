@@ -41,15 +41,17 @@ const ASPECTS = {
     // Marca "El Búnker" al pie del reel, fuera de la zona segura (como antes).
     logoTop: 1656,
     logoSize: 46,
-    // Cover: 220..700 (480x480 centrada, debajo de la barra superior de IG).
+    // Cover: 220..650 (430x430 centrada). Se achicó un poco y el bloque
+    // título+meta subió para dejar libre la zona donde IG muestra el icono de
+    // mute (al pausar) sobre el centro (~y 840-900).
     coverTop: 220,
-    coverSize: 480,
+    coverSize: 430,
     coverRadius: 20,
-    // Título 730..~848 + meta debajo: van ARRIBA del botón de pausa (y=1075),
-    // así el círculo de pausa no tapa el texto.
-    metaTop: 858,
-    titleTop: 730,
-    infoTop: 858,
+    // Título 665..~783 + meta ~793..813: ARRIBA del botón de pausa (y=1013)
+    // y ARRIBA del icono de mute de IG que tapaba el "140 BPM" (antes en 858).
+    metaTop: 793,
+    titleTop: 665,
+    infoTop: 793,
     titleSize: 56,
     titleMin: 36,
     titleMaxLines: 2,
@@ -75,10 +77,12 @@ const ASPECTS = {
     // Time labels (se alinean a los extremos reales de la barra)
     timeSize: 18,
     timeOffsetY: -18,
-    // Botón pausa (IG overlay): centro en y=1075 (~56% del alto), donde cae el
-    // play nativo de IG en el reproductor con la barra inferior visible.
+    // Botón pausa (IG overlay): centro en y=1013 (56% - 62px), alineado con el
+    // play nativo de IG (antes en 1075 quedaba por debajo y formaban un "8").
+    // Su círculo (943..1083) roza la timeline (975..981) sin tapar la waveform (900..940),
+    // igual que el play real de IG.
     playCenterX: 540,
-    playCenterY: 1075,
+    playCenterY: 1013,
     playRadius: 70,
     // Columna de acciones de IG (lado derecho)
     actionsX: 998,
@@ -202,7 +206,7 @@ const ASPECTS = {
   },
 };
 
-const PAUSE_STORE_KEY = "bunker:beat-video:pause:v1";
+const PAUSE_STORE_KEY = "bunker:beat-video:pause:v2";
 
 function loadPauseStore() {
   try {
