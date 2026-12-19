@@ -94,27 +94,27 @@ const ASPECTS = {
     speedY: 1320,
     speedRadius: 36,
     speedLabelSize: 16,
-    speedLabelGap: 10,
+    speedLabelGap: 12,
     playY: null,
     // Bio (debajo del meta, como la leyenda de IG) — arriba del círculo
     bioTop: 900,
     bioSize: 20,
     bioOffset: 36,
     // Botón Mercado Pago + checks "Pago seguro" (sin solaparse)
-    // mpTop=1310 -> botón 1310..1386; "Pago seguro" 1400 (candado ~1389..1411);
-    // checks 1420/1438/1456 (+~9 de alto) => último ~1465 < safe.bottom 1500.
-    mpPointsTop: 1420,
-    mpPointSize: 16,
+    // mpTop=1308 -> botón 1308..1380; "Pago seguro" 1396..1414;
+    // checks 1442/1460/1478 (+~9 de alto) => último ~1487 < safe.bottom 1500.
+    mpPointsTop: 1442,
+    mpPointSize: 15,
     mpPointGap: 18,
-    mpTop: 1310,
+    mpTop: 1308,
     mpBtnWidth: 720,
-    mpBtnHeight: 84,
+    mpBtnHeight: 72,
     mpBtnRadius: 12,
     mpTextSize: 28,
-    mpLogoHeight: 40,
+    mpLogoHeight: 38,
     mpGap: 24,
-    mpLockSize: 22,
-    mpSafeGap: 18,
+    mpLockSize: 18,
+    mpSafeGap: 16,
   },
   "4:5": {
     W: 1080,
