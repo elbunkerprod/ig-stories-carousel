@@ -1600,10 +1600,6 @@ async function route(request, response) {
   // Project routes
   for (const [key, proj] of Object.entries(PROJECTS)) {
     if (pathname === `/${key}` || pathname === `/${key}/`) {
-      // Admin check for dashboard and calendario
-      if ((key === "dashboard" || key === "calendario") && !checkAdmin(request)) {
-        return requireAdmin(request, response);
-      }
       const html = await serveProjectIndex(proj, key);
       return sendHtml(response, html);
     }
@@ -1783,7 +1779,6 @@ async function route(request, response) {
   }
 
   if (pathname === "/api/calendar-events" && request.method === "GET") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     return handleCalendarEvents(request, response, url);
   }
   if (pathname === "/api/telegram/send-photo" && request.method === "POST") {
@@ -1836,46 +1831,10 @@ async function route(request, response) {
     }
   }
 
-  if (pathname === "/api/ig/status" && request.method === "GET") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
-    const { getConnectionStatus } = await import("./lib/ig-api.mjs");
-    const status = await getConnectionStatus();
-    return sendJson(response, 200, status);
-  }
+  // Instagram Graph API endpoints (OAuth + Webhook) - kept for future use
+  // Admin-only endpoints (status, schedule, scheduled, reciprocity) removed - using manual CSV instead
 
-  if (pathname === "/api/ig/disconnect" && request.method === "POST") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
-    const { disconnect } = await import("./lib/ig-api.mjs");
-    await disconnect();
-    return sendJson(response, 200, { ok: true });
-  }
-
-  if (pathname === "/api/ig/schedule" && request.method === "POST") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
-    const { schedulePost } = await import("./lib/ig-api.mjs");
-    const body = await readBody(request);
-    const data = JSON.parse(body);
-    const item = await schedulePost(data);
-    return sendJson(response, 200, item);
-  }
-
-  if (pathname === "/api/ig/scheduled" && request.method === "GET") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
-    const { getScheduledPosts } = await import("./lib/ig-api.mjs");
-    const posts = await getScheduledPosts();
-    return sendJson(response, 200, posts);
-  }
-
-  if (pathname === "/api/ig/scheduled" && request.method === "DELETE") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
-    const { cancelScheduledPost } = await import("./lib/ig-api.mjs");
-    const id = url.searchParams.get("id");
-    if (!id) return sendError(response, 400, "Missing id");
-    const ok = await cancelScheduledPost(id);
-    return sendJson(response, 200, { ok });
-  }
-
-  // Webhook verification (GET) and events (POST)
+  // Webhook verification (GET) and events (POST) - kept for future Instagram connection
   if (pathname === "/api/ig/webhook" && request.method === "GET") {
     const { verifyWebhook } = await import("./lib/ig-api.mjs");
     const mode = url.searchParams.get("hub.mode");
@@ -1894,29 +1853,12 @@ async function route(request, response) {
     const body = await readBody(request);
     const payload = JSON.parse(body);
     const events = await handleWebhookEvent(payload.entry || []);
-    // Store events for dashboard (follows/unfollows/mentions/comments)
     console.log("[IG Webhook]", JSON.stringify(events));
     return sendJson(response, 200, { received: true, events });
   }
 
-  // Reciprocity endpoints (admin only)
-  if (pathname === "/api/ig/reciprocity/sync" && request.method === "POST") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
-    const { syncReciprocity } = await import("./lib/ig-api.mjs");
-    const result = await syncReciprocity();
-    return sendJson(response, result.ok ? 200 : 500, result);
-  }
-
-  if (pathname === "/api/ig/reciprocity" && request.method === "GET") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
-    const { getReciprocityData } = await import("./lib/ig-api.mjs");
-    const data = await getReciprocityData();
-    return sendJson(response, 200, data);
-  }
-
-  // Sales summary - usa tablas reales que existen: posts + services (admin only)
+  // Sales summary - usa tablas reales que existen: posts + services
   if (pathname === "/api/sales/summary" && request.method === "GET") {
-    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     try {
       const cfg = dbSql();
       if (!cfg) throw new Error("DB not configured");

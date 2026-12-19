@@ -1,6 +1,7 @@
 /**
  * <ig-dashboard>
- * Dashboard central: estado de conexiones, métricas de crecimiento, atribución de ventas, campañas
+ * Dashboard central: métricas manuales de Instagram (CSV), posts del calendario, atribución de ventas, campañas
+ * Sin dependencia de Instagram Graph API - todo local/DB
  */
 class IgDashboard extends HTMLElement {
   connectedCallback() {
@@ -13,7 +14,7 @@ class IgDashboard extends HTMLElement {
   async loadAll() {
     await Promise.all([
       this.loadConnections(),
-      this.loadReciprocity(),
+      this.loadManualReciprocity(),
       this.loadPosts(),
       this.loadSales(),
     ]);
@@ -22,15 +23,14 @@ class IgDashboard extends HTMLElement {
   async loadConnections() {
     const el = this.shadowRoot.querySelector('#connections');
     try {
-      const [ig, db, mp, tg] = await Promise.allSettled([
-        fetch('/api/ig/status').then(r => r.json()),
+      const [db, mp, tg] = await Promise.allSettled([
         fetch('/api/services').then(r => r.json()),
         fetch('/api/mercadopago-logo').then(r => ({ ok: r.ok })),
         fetch('/api/telegram/status').catch(() => ({ ok: false })).then(r => r.json?.() || { ok: false }),
       ]);
 
       const renderBadge = (name, result, extra = '') => {
-        const ok = result.status === 'fulfilled' && result.value?.connected !== false && result.value?.ok !== false;
+        const ok = result.status === 'fulfilled' && result.value?.ok !== false;
         const data = result.status === 'fulfilled' ? result.value : { error: result.reason?.message };
         return `
           <div class="conn-row ${ok ? 'ok' : 'warn'}">
@@ -42,12 +42,10 @@ class IgDashboard extends HTMLElement {
         `;
       };
 
-      const igUser = ig.status === 'fulfilled' && ig.value?.connected ? `@${ig.value.igUsername} (${ig.value.followers?.toLocaleString()} seg)` : '';
       const dbSrc = db.status === 'fulfilled' ? ` (${db.value.source})` : '';
       const mpOk = mp.status === 'fulfilled' && mp.value.ok;
 
       el.innerHTML = `
-        ${renderBadge('Instagram Graph API', ig, igUser)}
         ${renderBadge('Base de Datos (Neon)', db, dbSrc)}
         ${renderBadge('MercadoPago', mp, mpOk ? ' (logo OK)' : ' (sin logo/config)')}
         ${renderBadge('Telegram Bot', tg, '')}
@@ -57,48 +55,177 @@ class IgDashboard extends HTMLElement {
     }
   }
 
-  async loadReciprocity() {
+  // ===== RECIPROCIDAD MANUAL (CSV) =====
+  async loadManualReciprocity() {
     const el = this.shadowRoot.querySelector('#reciprocity');
+    const data = this.loadLocalReciprocity();
+    const c = data.counts || {};
+    const lastSync = data.lastSync ? new Date(data.lastSync).toLocaleString('es-AR') : 'Nunca';
+    
+    el.innerHTML = `
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-value">${(c.followers || 0).toLocaleString()}</div>
+          <div class="metric-label">Seguidores</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value">${(c.following || 0).toLocaleString()}</div>
+          <div class="metric-label">Siguiendo</div>
+        </div>
+        <div class="metric-card ${c.notFollowingBack > 0 ? 'warn' : ''}">
+          <div class="metric-value">${(c.notFollowingBack || 0).toLocaleString()}</div>
+          <div class="metric-label">No me siguen</div>
+        </div>
+        <div class="metric-card ${c.notFollowedBack > 0 ? 'info' : ''}">
+          <div class="metric-value">${(c.notFollowedBack || 0).toLocaleString()}</div>
+          <div class="metric-label">No los sigo</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value">${(c.mutual || 0).toLocaleString()}</div>
+          <div class="metric-label">Mutuos</div>
+        </div>
+      </div>
+      <div class="metric-meta">Última actualización: ${lastSync}</div>
+      <div class="metric-actions">
+        <label class="btn-secondary" style="cursor:pointer;display:inline-flex;align-items:center;gap:8px">
+          📥 Subir followers.csv
+          <input type="file" accept=".csv" style="display:none" onchange="this.closest('ig-dashboard').handleFollowersCSV(event)">
+        </label>
+        <label class="btn-secondary" style="cursor:pointer;display:inline-flex;align-items:center;gap:8px">
+          📥 Subir following.csv
+          <input type="file" accept=".csv" style="display:none" onchange="this.closest('ig-dashboard').handleFollowingCSV(event)">
+        </label>
+        <button class="btn-main" onclick="this.closest('ig-dashboard').loadManualReciprocity()">🔄 Recalcular</button>
+        <button class="btn-secondary" onclick="this.closest('ig-dashboard').openReciprocityDetail()">Ver detalle</button>
+      </div>
+      <div id="reciprocity-detail" style="display:none;margin-top:16px"></div>
+    `;
+  }
+
+  loadLocalReciprocity() {
     try {
-      const res = await fetch('/api/ig/reciprocity');
-      const data = await res.json();
-      const c = data.counts || {};
-      const lastSync = data.lastSync ? new Date(data.lastSync).toLocaleString('es-AR') : 'Nunca';
+      const raw = localStorage.getItem('ig-reciprocity-manual');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return { followers: {}, following: {}, counts: {}, lastSync: 0 };
+  }
+
+  saveLocalReciprocity(data) {
+    localStorage.setItem('ig-reciprocity-manual', JSON.stringify(data));
+  }
+
+  parseCSV(text) {
+    const lines = text.trim().split('\n').filter(l => l.trim());
+    if (lines.length < 2) return [];
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+    const usernameIdx = headers.findIndex(h => h.includes('user') || h === 'username');
+    const idIdx = headers.findIndex(h => h === 'id' || h.includes('pk'));
+    return lines.slice(1).map(line => {
+      const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+      return {
+        username: cols[usernameIdx >= 0 ? usernameIdx : 0] || '',
+        id: cols[idIdx >= 0 ? idIdx : 1] || ''
+      };
+    }).filter(u => u.username);
+  }
+
+  async handleFollowersCSV(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const users = this.parseCSV(text);
+    const data = this.loadLocalReciprocity();
+    const followers = {};
+    for (const u of users) followers[u.id || u.username] = { id: u.id || u.username, username: u.username, followedAt: Date.now() };
+    data.followers = followers;
+    data.counts = this.computeCounts(data.followers, data.following);
+    data.lastSync = Date.now();
+    this.saveLocalReciprocity(data);
+    this.loadManualReciprocity();
+  }
+
+  async handleFollowingCSV(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const users = this.parseCSV(text);
+    const data = this.loadLocalReciprocity();
+    const following = {};
+    for (const u of users) following[u.id || u.username] = { id: u.id || u.username, username: u.username, followedAt: Date.now() };
+    data.following = following;
+    data.counts = this.computeCounts(data.followers, data.following);
+    data.lastSync = Date.now();
+    this.saveLocalReciprocity(data);
+    this.loadManualReciprocity();
+  }
+
+  computeCounts(followers, following) {
+    const followerIds = new Set(Object.keys(followers));
+    const followingIds = new Set(Object.keys(following));
+    const mutual = Object.values(following).filter(f => followerIds.has(f.id));
+    const notFollowingBack = Object.values(following).filter(f => !followerIds.has(f.id));
+    const notFollowedBack = Object.values(followers).filter(f => !followingIds.has(f.id));
+    return {
+      followers: Object.keys(followers).length,
+      following: Object.keys(following).length,
+      mutual: mutual.length,
+      notFollowingBack: notFollowingBack.length,
+      notFollowedBack: notFollowedBack.length,
+    };
+  }
+
+  openReciprocityDetail() {
+    const detailEl = this.shadowRoot.querySelector('#reciprocity-detail');
+    const data = this.loadLocalReciprocity();
+    const tabs = ['mutual', 'notFollowingBack', 'notFollowedBack', 'allFollowing', 'allFollowers'];
+    const tabLabels = { mutual: 'Mutuos', notFollowingBack: 'No me siguen', notFollowedBack: 'No los sigo', allFollowing: 'Siguiendo', allFollowers: 'Seguidores' };
+    
+    const buildList = (tab) => {
+      let list = [];
+      if (tab === 'mutual') list = data.counts.mutualList || Object.values(data.following).filter(f => data.followers[f.id]);
+      else if (tab === 'notFollowingBack') list = data.counts.notFollowingBackList || Object.values(data.following).filter(f => !data.followers[f.id]);
+      else if (tab === 'notFollowedBack') list = data.counts.notFollowedBackList || Object.values(data.followers).filter(f => !data.following[f.id]);
+      else if (tab === 'allFollowing') list = Object.values(data.following);
+      else if (tab === 'allFollowers') list = Object.values(data.followers);
       
-      el.innerHTML = `
-        <div class="metrics-grid">
-          <div class="metric-card">
-            <div class="metric-value">${(c.followers || 0).toLocaleString()}</div>
-            <div class="metric-label">Seguidores</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-value">${(c.following || 0).toLocaleString()}</div>
-            <div class="metric-label">Siguiendo</div>
-          </div>
-          <div class="metric-card ${c.notFollowingBack > 0 ? 'warn' : ''}">
-            <div class="metric-value">${(c.notFollowingBack || 0).toLocaleString()}</div>
-            <div class="metric-label">No me siguen</div>
-          </div>
-          <div class="metric-card ${c.notFollowedBack > 0 ? 'info' : ''}">
-            <div class="metric-value">${(c.notFollowedBack || 0).toLocaleString()}</div>
-            <div class="metric-label">No los sigo</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-value">${(c.mutual || 0).toLocaleString()}</div>
-            <div class="metric-label">Mutuos</div>
-          </div>
-        </div>
-        <div class="metric-meta">Última sync: ${lastSync}</div>
-        <div class="metric-actions">
-          <button class="btn-main" onclick="this.closest('ig-dashboard').loadReciprocity()">🔄 Sincronizar ahora</button>
-          <button class="btn-secondary" onclick="this.closest('ig-dashboard').openReciprocityPanel()">Ver detalle</button>
-        </div>
-      `;
-    } catch (e) {
-      el.innerHTML = `<div class="conn-error">Error: ${e.message}</div>`;
+      return list.map(u => `
+        <tr data-username="${u.username}" style="cursor:pointer;border-bottom:1px solid #222">
+          <td style="padding:10px 8px"><a href="https://instagram.com/${u.username}" target="_blank" style="color:#ec4899;text-decoration:none;font-weight:600">@${u.username}</a></td>
+          <td style="padding:10px 8px;color:#aaa;font-size:12px">${tabLabels[tab]}</td>
+        </tr>
+      `).join('');
+    };
+
+    detailEl.style.display = 'block';
+    detailEl.innerHTML = `
+      <div style="display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid #333;padding-bottom:8px">
+        ${tabs.map(t => `<button class="recip-tab ${t === 'mutual' ? 'active' : ''}" data-tab="${t}" style="padding:6px 12px;background:transparent;border:1px solid #333;border-radius:6px;font-size:12px;color:#aaa;cursor:pointer">${tabLabels[t]} (${this.getTabCount(data, t)})</button>`).join('')}
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;max-height:400px;overflow-y:auto;display:block">
+        <thead style="position:sticky;top:0;background:#0d0d0f;z-index:1"><tr style="border-bottom:1px solid #333"><th style="padding:8px;text-align:left;color:#888;font-weight:500">@usuario</th><th style="padding:8px;text-align:left;color:#888;font-weight:500">Estado</th></tr></thead>
+        <tbody id="recip-tbody">${buildList('mutual')}</tbody>
+      </table>
+    `;
+    
+    detailEl.querySelectorAll('.recip-tab').forEach(btn => {
+      btn.onclick = () => {
+        detailEl.querySelectorAll('.recip-tab').forEach(b => b.classList.toggle('active', b === btn));
+        detailEl.querySelector('#recip-tbody').innerHTML = buildList(btn.dataset.tab);
+      };
+    });
+  }
+
+  getTabCount(data, tab) {
+    switch(tab) {
+      case 'mutual': return data.counts.mutual || 0;
+      case 'notFollowingBack': return data.counts.notFollowingBack || 0;
+      case 'notFollowedBack': return data.counts.notFollowedBack || 0;
+      case 'allFollowing': return data.counts.following || 0;
+      case 'allFollowers': return data.counts.followers || 0;
     }
   }
 
+  // ===== POSTS (desde DB) =====
   async loadPosts() {
     const el = this.shadowRoot.querySelector('#posts-stats');
     try {
@@ -124,10 +251,10 @@ class IgDashboard extends HTMLElement {
     }
   }
 
+  // ===== VENTAS / ATRIBUCIÓN (DB real) =====
   async loadSales() {
     const el = this.shadowRoot.querySelector('#sales');
     try {
-      // Usar lo que existe: posts + services + calendar events
       const [eventsRes, servicesRes] = await Promise.all([
         fetch('/api/calendar-events').then(r => r.json()).catch(() => ({ events: [] })),
         fetch('/api/services').then(r => r.json()).catch(() => ({ services: [] })),
@@ -136,35 +263,39 @@ class IgDashboard extends HTMLElement {
       const events = eventsRes.events || [];
       const services = servicesRes.services || [];
       
-      // Posts con servicio asociado
       const postsWithService = events.filter(e => e.servicio);
       const byService = {};
       for (const e of postsWithService) {
         const svc = e.servicio?.id || e.servicio;
-        if (!byService[svc]) byService[svc] = { count: 0, serviceName: e.servicio?.nombre || svc };
+        if (!byService[svc]) byService[svc] = { count: 0, serviceName: e.servicio?.nombre || svc, price: 0 };
         byService[svc].count++;
+        // precio base del servicio
+        const svcInfo = services.find(s => s.id === svc);
+        if (svcInfo) byService[svc].price = svcInfo.precio?.contado || 0;
       }
       
-      // Próximos posts programados
       const now = new Date().toISOString().slice(0, 10);
       const upcoming = events.filter(e => e.fecha >= now && e.servicio).slice(0, 10);
       const past = events.filter(e => e.fecha < now && e.servicio).slice(0, 10);
+      
+      // Estimación de revenue potencial (posts * precio)
+      const potentialRevenue = Object.values(byService).reduce((sum, s) => sum + (s.count * (s.price || 0)), 0);
       
       el.innerHTML = `
         <div class="metrics-grid">
           <div class="metric-card"><div class="metric-value">${events.length}</div><div class="metric-label">Total posts en calendario</div></div>
           <div class="metric-card"><div class="metric-value">${postsWithService.length}</div><div class="metric-label">Posts con servicio asociado</div></div>
           <div class="metric-card"><div class="metric-value">${Object.keys(byService).length}</div><div class="metric-label">Servicios distintos promovidos</div></div>
-          <div class="metric-card"><div class="metric-value">${upcoming.length}</div><div class="metric-label">Próximos (con servicio)</div></div>
+          <div class="metric-card highlight"><div class="metric-value">$${potentialRevenue.toLocaleString()}</div><div class="metric-label">Revenue potencial (estimado)</div></div>
         </div>
         
         <h5>Posts por servicio</h5>
         <table class="data-table">
-          <thead><tr><th>Servicio</th><th>Posts</th></tr></thead>
+          <thead><tr><th>Servicio</th><th>Posts</th><th>Precio base</th><th>Potencial</th></tr></thead>
           <tbody>
             ${Object.entries(byService).map(([id, d]) => `
-              <tr><td>${d.serviceName}</td><td>${d.count}</td></tr>
-            `).join('') || '<tr><td colspan="2" style="color:#888">Sin datos</td></tr>'}
+              <tr><td>${d.serviceName}</td><td>${d.count}</td><td>$${(d.price || 0).toLocaleString()}</td><td>$${(d.count * (d.price || 0)).toLocaleString()}</td></tr>
+            `).join('') || '<tr><td colspan="4" style="color:#888">Sin datos</td></tr>'}
           </tbody>
         </table>
         
@@ -219,10 +350,75 @@ class IgDashboard extends HTMLElement {
     }
   }
 
-  openReciprocityPanel() {
-    // Delegate to calendar's panel if available
-    const cal = document.querySelector('ig-calendar');
-    if (cal && cal._showIGPanel) cal._showIGPanel();
+  // ===== CAMPAÑAS (localStorage + agenda posts) =====
+  async loadServices() {
+    try {
+      const res = await fetch('/api/services');
+      const data = await res.json();
+      const services = data.services || [];
+      const select = this.shadowRoot.querySelector('select[name="service_id"]');
+      if (select) select.innerHTML = services.map(s => `<option value="${s.id}">${s.nombre} - $${s.precio?.contado?.toLocaleString() || 0}</option>`).join('');
+    } catch (e) {
+      console.error('Error loading services:', e);
+    }
+  }
+
+  async createCampaign(e) {
+    e.preventDefault();
+    const form = e.target;
+    const data = Object.fromEntries(new FormData(form).entries());
+    const resultEl = this.shadowRoot.querySelector('#campaign-result');
+    
+    try {
+      const posts = data.posts.split('\n')
+        .map(l => l.trim())
+        .filter(l => l)
+        .map(l => {
+          const [date, caption, type] = l.split('|').map(s => s.trim());
+          return { scheduled_at: `${date}T18:00:00-03:00`, caption, tipo: type || 'custom' };
+        });
+      
+      const campaign = {
+        name: data.name,
+        service_id: data.service_id,
+        start_date: data.start_date,
+        end_date: data.end_date,
+        posts,
+        utm_campaign: data.name.toLowerCase().replace(/\s+/g, '-'),
+        created_at: new Date().toISOString(),
+      };
+      
+      const campaigns = JSON.parse(localStorage.getItem('ig-campaigns') || '[]');
+      campaigns.push(campaign);
+      localStorage.setItem('ig-campaigns', JSON.stringify(campaigns));
+      
+      // Schedule each post via calendar API (guarda en localStorage del calendar)
+      for (const post of posts) {
+        // El calendario usa localStorage 'ig-calendar:custom-events'
+        const customEvents = JSON.parse(localStorage.getItem('ig-calendar:custom-events') || '[]');
+        customEvents.push({
+          id: `campaign-${campaign.utm_campaign}-${post.scheduled_at}-${Math.random().toString(36).slice(2,8)}`,
+          scheduled_at: post.scheduled_at,
+          tipo: post.tipo?.toLowerCase() || 'custom',
+          titulo: data.name,
+          caption: `${post.caption}\n\n#elbunkerprod #${campaign.utm_campaign}`,
+          servicio: data.service_id,
+          off: 0,
+          estado: 'programado',
+          media_url: '',
+          ig_media_id: null,
+        });
+        localStorage.setItem('ig-calendar:custom-events', JSON.stringify(customEvents));
+      }
+      
+      // Disparar render del calendario si está abierto
+      window.dispatchEvent(new StorageEvent('storage', { key: 'ig-calendar:custom-events' }));
+      
+      resultEl.innerHTML = `<div style="padding:12px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);border-radius:8px;color:#4ade80">✅ Campaña "${data.name}" creada con ${posts.length} posts programados. UTM: ${campaign.utm_campaign}</div>`;
+      form.reset();
+    } catch (err) {
+      resultEl.innerHTML = `<div style="padding:12px;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);border-radius:8px;color:#f87171">❌ Error: ${err.message}</div>`;
+    }
   }
 
   render() {
@@ -253,20 +449,12 @@ class IgDashboard extends HTMLElement {
         .conn-status { font-size:13px }
         .conn-error { font-size:11px; color:#888; font-family:monospace }
         
-        .setup-card { padding:16px; background:rgba(236,72,153,.05); border:1px solid rgba(236,72,153,.2); border-radius:12px }
-        .setup-card h4 { margin:0 0 8px; color:#ec4899 }
-        .setup-card h5 { margin:16px 0 8px; font-size:13px }
-        .setup-card ol { margin:8px 0; padding-left:20px; font-size:13px; line-height:1.8 }
-        .setup-card code { background:#1a1a1a; padding:2px 6px; border-radius:4px; font-size:12px }
-        .setup-card pre { background:#090909; padding:12px; border-radius:8px; overflow:auto; font-size:11px; line-height:1.5 }
-        .setup-card details { margin-top:12px }
-        .setup-card summary { cursor:pointer; color:#aaa; font-size:12px }
-        
-        .btn-main, .btn-secondary { padding:10px 16px; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer; border:1px solid transparent }
+        .btn-main, .btn-secondary { padding:10px 16px; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer; border:1px solid transparent; display:inline-flex; align-items:center; gap:8px }
         .btn-main { background:#ec4899; color:#fff }
         .btn-main:hover { background:#db2777 }
         .btn-secondary { background:#1a1a1a; border-color:#333; color:#fff }
         .btn-secondary:hover { background:#2a2a2a }
+        .btn-secondary input { display:none }
         
         .data-table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px }
         .data-table th, .data-table td { padding:8px 12px; text-align:left; border-bottom:1px solid #222 }
@@ -277,10 +465,14 @@ class IgDashboard extends HTMLElement {
         .campaign-form .full { grid-column:1/-1 }
         .campaign-form input, .campaign-form select, .campaign-form textarea { width:100%; padding:10px 12px; background:#1a1a1a; border:1px solid #333; border-radius:8px; color:#fff; font-family:inherit; font-size:13px }
         .campaign-form label { font-size:12px; color:#888; margin-bottom:4px; display:block }
+        
+        .recip-tab { padding:6px 12px; background:transparent; border:1px solid #333; border-radius:6px; font-size:12px; color:#aaa; cursor:pointer; transition:.15s }
+        .recip-tab:hover { border-color:#555; color:#fff }
+        .recip-tab.active { background:#ec4899; border-color:#ec4899; color:#fff }
       </style>
       <div class="container">
         <h1>Dashboard El Búnker</h1>
-        <p class="subtitle">Estado de integraciones, métricas de Instagram, atribución de ventas y campañas</p>
+        <p class="subtitle">Métricas manuales de Instagram (CSV), posts del calendario, atribución de ventas y campañas</p>
         
         <!-- Conexiones -->
         <section class="section">
@@ -288,9 +480,9 @@ class IgDashboard extends HTMLElement {
           <div id="connections">Cargando...</div>
         </section>
         
-        <!-- Reciprocity / Seguidores -->
+        <!-- Reciprocidad Manual (CSV) -->
         <section class="section">
-          <h2>📈 Crecimiento Instagram</h2>
+          <h2>📈 Crecimiento Instagram <span style="font-size:12px;color:#888;font-weight:400">(datos manuales CSV)</span></h2>
           <div id="reciprocity">Cargando...</div>
         </section>
         
@@ -302,7 +494,7 @@ class IgDashboard extends HTMLElement {
         
         <!-- Ventas / Atribución -->
         <section class="section">
-          <h2>💰 Atribución de ventas</h2>
+          <h2>💰 Atribución de ventas (estimada)</h2>
           <div id="sales">Cargando...</div>
         </section>
         
@@ -344,76 +536,8 @@ class IgDashboard extends HTMLElement {
       </div>
     `;
     
-    // Load services into select
     this.loadServices();
-    
-    // Form submit
     this.shadowRoot.querySelector('#campaign-form').addEventListener('submit', (e) => this.createCampaign(e));
-  }
-
-  async loadServices() {
-    try {
-      const res = await fetch('/api/services');
-      const data = await res.json();
-      const services = data.services || [];
-      const select = this.shadowRoot.querySelector('select[name="service_id"]');
-      select.innerHTML = services.map(s => `<option value="${s.id}">${s.nombre} - $${s.precio.toLocaleString()}</option>`).join('');
-    } catch (e) {
-      console.error('Error loading services:', e);
-    }
-  }
-
-  async createCampaign(e) {
-    e.preventDefault();
-    const form = e.target;
-    const data = Object.fromEntries(new FormData(form).entries());
-    const resultEl = this.shadowRoot.querySelector('#campaign-result');
-    
-    try {
-      // Parse posts
-      const posts = data.posts.split('\n')
-        .map(l => l.trim())
-        .filter(l => l)
-        .map(l => {
-          const [date, caption, type] = l.split('|').map(s => s.trim());
-          return { scheduled_at: `${date}T18:00:00-03:00`, caption, tipo: type || 'custom' };
-        });
-      
-      const campaign = {
-        name: data.name,
-        service_id: data.service_id,
-        start_date: data.start_date,
-        end_date: data.end_date,
-        posts,
-        utm_campaign: data.name.toLowerCase().replace(/\s+/g, '-'),
-        created_at: new Date().toISOString(),
-      };
-      
-      // Save to localStorage for now (later: DB table)
-      const campaigns = JSON.parse(localStorage.getItem('ig-campaigns') || '[]');
-      campaigns.push(campaign);
-      localStorage.setItem('ig-campaigns', JSON.stringify(campaigns));
-      
-      // Also schedule each post in calendar
-      for (const post of posts) {
-        await fetch('/api/ig/schedule', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...post,
-            mediaType: post.tipo === 'REELS' ? 'VIDEO' : 'IMAGE',
-            imageUrl: '', // TODO: user must fill
-            caption: `${post.caption}\n\n#elbunkerprod #${campaign.utm_campaign}`,
-            scheduledAt: post.scheduled_at,
-          }),
-        });
-      }
-      
-      resultEl.innerHTML = `<div style="padding:12px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);border-radius:8px;color:#4ade80">✅ Campaña "${data.name}" creada con ${posts.length} posts programados. UTM: ${campaign.utm_campaign}</div>`;
-      form.reset();
-    } catch (err) {
-      resultEl.innerHTML = `<div style="padding:12px;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);border-radius:8px;color:#f87171">❌ Error: ${err.message}</div>`;
-    }
   }
 }
 
