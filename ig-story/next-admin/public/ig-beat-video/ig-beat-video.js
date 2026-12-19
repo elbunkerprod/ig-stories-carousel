@@ -61,8 +61,10 @@ const ASPECTS = {
     metaSize: 20,
     metaGap: 8,
     metaBelowTitleGap: 10,
-    // Waveform y timeline arriba del botón de pausa (900..981 aprox).
-    waveTop: 900,
+    // Waveform y timeline DEBAJO del botón de pausa (círculo 958..1098) y
+    // libres del icono de mute que IG muestra al pausar arriba del play
+    // (~830..920). Antes estaban en 900..981 y los pisaba el play/mute.
+    waveTop: 1116,
     waveHeight: 40,
     waveBars: 72,
     waveGap: 3,
@@ -72,7 +74,7 @@ const ASPECTS = {
     waveMarginRight: 80,
     waveSafeRight: 920,
     // Progress bar
-    progressTop: 975,
+    progressTop: 1191,
     progressHeight: 6,
     // Time labels (se alinean a los extremos reales de la barra)
     timeSize: 18,
@@ -108,14 +110,14 @@ const ASPECTS = {
     bioTop: 1585,
     bioSize: 20,
     bioOffset: 10,
-    // Botón Mercado Pago (1180..1248) + "Pago seguro" (1264..1282),
-    // debajo del botón de pausa (que ocupa 1005..1145).
-    // checks 1292/1310/1328 => último ~1336.
+    // Botón Mercado Pago (1220..1288) + "Pago seguro" (~1295..1313),
+    // debajo de la waveform/timeline (1116..1197) para que nada pise el play/mute.
+    // checks 1324/1342/1360 => último ~1367 (< safe.bottom 1420).
     // Ancho 600 (centrado) => x 240..840, lejos del chip 2x (x<=180).
-    mpPointsTop: 1292,
+    mpPointsTop: 1324,
     mpPointSize: 15,
     mpPointGap: 18,
-    mpTop: 1180,
+    mpTop: 1220,
     mpBtnWidth: 600,
     mpBtnHeight: 68,
     mpBtnRadius: 12,
