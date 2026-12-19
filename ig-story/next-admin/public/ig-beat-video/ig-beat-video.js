@@ -73,10 +73,10 @@ const ASPECTS = {
     // Time labels (se alinean a los extremos reales de la barra)
     timeSize: 18,
     timeOffsetY: -18,
-    // Play/Pause: se posiciona dinámicamente bajo la bio; este es el fallback.
+    // Botón pausa (IG overlay): posición/tamaño fijos y exactos.
     playCenterX: 540,
-    playCenterY: 1075,
-    playRadius: 54,
+    playCenterY: 913,
+    playRadius: 70,
     // Columna de acciones de IG (lado derecho)
     actionsX: 998,
     actionsTop: 1320,
@@ -151,8 +151,8 @@ const ASPECTS = {
     timeSize: 18,
     timeOffsetY: -18,
     playCenterX: 540,
-    playCenterY: 760,
-    playRadius: 44,
+    playCenterY: 913,
+    playRadius: 70,
     actionsX: 998,
     actionsTop: 990,
     actionGap: 78,
@@ -934,7 +934,12 @@ export class BeatVideoComposer extends HTMLElement {
     // 1. PORTADA con pulso BPM (aparece primero)
     const cp=this._appear(t,0.08);const beatPer=60/(this.config.bpm||136),bp=(at%beatPer)/beatPer,zoom=1+0.025*clamp(t/Math.max(dur,0.1),0,1)*(1+0.02*Math.sin(bp*Math.PI*2));
     this._drawCover(t,cp,zoom,{amp,progress:pr,audioTime:at,duration:dur,fade:fd});
-    if(Number.isFinite(cp.alpha)&&cp.alpha<=0)return;
+
+    if(Number.isFinite(cp.alpha)&&cp.alpha<=0){
+      // Frame 0 / intro: igual dibujamos el botón de pausa (siempre visible).
+      this._drawPad(t,fd,at);
+      return;
+    }
 
     // 2. INFO (título + meta)
     this._drawInfo(t,fd);
@@ -951,7 +956,8 @@ export class BeatVideoComposer extends HTMLElement {
     // 5b. COLUMNA DERECHA DEL CANVAS (chip 2x + MANTENER)
     this._drawActionColumn(t,fd);
 
-    // 6. PLAY/PAUSE — IG lo dibuja por ENCIMA del contenido (capa flotante)
+    // 6. PLAY/PAUSE — visible DURANTE TODO el video (fijo, sin fade/animación).
+    // Encima de todo el contenido.
     this._drawPad(t,fd,at);
 
     // 7. MARCA "El Búnker" al pie del reel (como la marca de agua de IG)
@@ -1315,66 +1321,55 @@ export class BeatVideoComposer extends HTMLElement {
 
   _padButtons(){
     const L=this.layout;
-    const r=L.playRadius??(L.padButtonSize/2);
-    // Y DINÁMICO: el círculo va debajo de la línea "Escuchá el beat completo..."
-    // para no pisarla nunca, y antes del waveform.
-    let cy=L.playCenterY??L.padCenterY;
-    if(Number.isFinite(this._bioBottom)){
-      const minY=this._bioBottom+r+18;            // holgura bajo la bio
-      const maxY=(L.waveTop-40)-r;                 // no invadir el waveform
-      if(maxY>minY)cy=Math.min(maxY,Math.max(minY,cy));
-      else cy=(minY+maxY)/2;
-    }
+    const r=L.playRadius??70;
+    // Posición FIJA (spec IG): no depende de la bio ni de animación.
+    const cx=L.playCenterX??540;
+    const cy=L.playCenterY??913;
     return [
-      {id:"play",sym:"play",x:L.playCenterX??L.padCenterX,y:cy,r,label:""},
+      {id:"play",sym:"pause",x:cx,y:cy,r,label:""},
     ];
   }
 
   _drawPad(t,fd,at){
-    const ctx=this.ctx,L=this.layout;
-    // Entra junto al resto de la UI (después de la portada), nunca antes
-    const app=this._appear(t,0.30);
-    if(app.alpha<=0)return;
-    const live=this.playing&&!this.recording,rate=live?this.audio.playbackRate:1,paused=live&&this.audio.paused;
-    const beat=(at*(this.config.bpm||136)/60)%1;
-    ctx.save();ctx.globalAlpha=app.alpha*fd;ctx.translate(0,app.offset);ctx.lineCap="round";ctx.lineJoin="round";
-    for(const b of this._padButtons()){
-      const hit=this._hit?.id===b.id&&performance.now()-this._hit.at<180;
-      const playing=this.playing&&!paused;
-      const on=hit||playing;
-      const r=b.r*(hit?0.92:playing?1+0.04*(1-beat):1),k=r*0.4;
-      // Disco de cristal translúcido claro (estilo Instagram)
-      ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);
-      const g=ctx.createRadialGradient(b.x,b.y,r*0.1,b.x,b.y,r);
-      g.addColorStop(0,"rgba(235,235,235,0.62)");
-      g.addColorStop(1,"rgba(190,190,190,0.46)");
-      ctx.fillStyle=g;ctx.fill();
-      ctx.lineWidth=2;ctx.strokeStyle="rgba(255,255,255,0.35)";ctx.stroke();
-      ctx.strokeStyle=WHITE;ctx.lineWidth=Math.max(2,k*0.3);ctx.beginPath();
-      if(b.id==="play"){
-        // Play/Pause: triángulo ▶ cuando está pausado, barras ⏸ cuando reproduce
-        if(playing){
-          // Reproduciendo: barras de pausa
-          const barWidth=Math.max(4,r*0.17);
-          const barHeight=r*0.82;
-          const barGap=r*0.20;
-          ctx.fillStyle=WHITE;
-          ctx.fillRect(b.x-barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
-          ctx.fillRect(b.x+barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
-        }else{
-          // Pausado: triángulo ▶ apuntando a la DERECHA (como Instagram)
-          ctx.fillStyle=WHITE;
-          const triSize=r*0.95;
-          ctx.beginPath();
-          ctx.moveTo(b.x-triSize*0.28,b.y-triSize*0.46);
-          ctx.lineTo(b.x+triSize*0.50,b.y);
-          ctx.lineTo(b.x-triSize*0.28,b.y+triSize*0.46);
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
-      ctx.stroke();ctx.globalAlpha=1;
-    }
+    const ctx=this.ctx;
+    const b=this._padButtons()[0];
+    if(!b) return;
+    const cx=b.x, cy=b.y, r=b.r; // centro/diámetro fijos (spec 9:16)
+
+    ctx.save();
+    // 1) Liquid glass: fondo desenfocado detrás, recortado al círculo.
+    // drawImage del propio canvas (ya renderizado) con blur, dentro del clip.
+    ctx.save();
+    ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.closePath();ctx.clip();
+    ctx.filter="blur(25px)";
+    ctx.drawImage(this.canvas,0,0);
+    ctx.filter="none";
+    // Tinte blanco encima al 10%
+    ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);
+    ctx.fillStyle="rgba(255,255,255,0.10)";
+    ctx.fill();
+    ctx.restore();
+
+    // 2) Borde: 2px blanco 35% + reflejo superior izquierdo ~55%
+    ctx.save();
+    ctx.lineWidth=2;
+    ctx.strokeStyle="rgba(255,255,255,0.35)";
+    ctx.beginPath();ctx.arc(cx,cy,r-1,0,Math.PI*2);ctx.stroke();
+    // Reflejo más marcado en el arco superior izquierdo
+    ctx.strokeStyle="rgba(255,255,255,0.55)";
+    ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(cx,cy,r-1,Math.PI*1.0,Math.PI*1.55);ctx.stroke();
+    ctx.restore();
+
+    // 3) Ícono pausa "II" (siempre visible, sin animación/fade/pulso)
+    const barW=12, barH=54, barR=6, gap=14; // separación entre centros = 26
+    const totalW=barW*2+gap;
+    const leftX=cx-totalW/2;
+    const topY=cy-barH/2;
+    ctx.fillStyle="#FFFFFF";
+    roundRectPath(ctx,leftX,topY,barW,barH,barR);ctx.fill();
+    roundRectPath(ctx,leftX+barW+gap,topY,barW,barH,barR);ctx.fill();
+
     ctx.restore();
   }
 
