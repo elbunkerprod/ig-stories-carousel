@@ -27,44 +27,122 @@ try {
   config();
 } catch {}
 
-// --- Admin Auth ---
+// --- Auth (shared session with elbunker.com.ar + Neon validation) ---
 const ADMIN_SECRET = process.env.ADMIN_SECRET || "cambia-esto-en-produccion";
 const ADMIN_COOKIE_NAME = "bunker_admin";
+// Cookie name from main site (elbunker.com.ar) - configure in .env
+const MAIN_SESSION_COOKIE = process.env.MAIN_SESSION_COOKIE || "session_id";
+
+async function validateSessionInNeon(sessionId) {
+  const cfg = dbSql();
+  if (!cfg) return null; // DB not configured (local dev)
+  try {
+    const { neon } = await import("@neondatabase/serverless");
+    const sql = neon(cfg.url);
+    // Check sessions table - adjust table/column names to match your schema
+    const result = await sql`
+      SELECT s.user_id, s.expires_at, u.email, u.role
+      FROM bunker.sessions s
+      JOIN bunker.users u ON u.id = s.user_id
+      WHERE s.id = ${sessionId}
+        AND s.expires_at > NOW()
+        AND u.role IN ('admin', 'superadmin')
+      LIMIT 1
+    `;
+    return result[0] || null;
+  } catch (e) {
+    console.warn("[Auth] Neon session validation failed:", e.message);
+    return null;
+  }
+}
 
 function checkAdmin(request) {
   const cookie = request.headers.cookie || "";
+  console.log("[checkAdmin] Cookie header:", cookie);
+  console.log("[checkAdmin] ADMIN_COOKIE_NAME:", ADMIN_COOKIE_NAME);
+  console.log("[checkAdmin] ADMIN_SECRET:", ADMIN_SECRET);
+  
+  // 1. Check our own admin cookie (local dev fallback)
   const match = cookie.match(new RegExp(`${ADMIN_COOKIE_NAME}=([^;]+)`));
-  if (match && match[1] === ADMIN_SECRET) return true;
-  // Also allow via header for API calls
+  console.log("[checkAdmin] match:", match);
+  if (match && match[1] === ADMIN_SECRET) {
+    console.log("[checkAdmin] Admin cookie matched!");
+    return true;
+  }
+  
+  // 2. Check main site session cookie + validate in Neon
+  const mainMatch = cookie.match(new RegExp(`${MAIN_SESSION_COOKIE}=([^;]+)`));
+  console.log("[checkAdmin] mainMatch:", mainMatch);
+  if (mainMatch) {
+    const sessionId = mainMatch[1];
+    // Validate async - for sync checkAdmin we'll allow if cookie exists
+    // Full validation happens in requireAdmin
+    return true; // Will be validated in requireAdmin
+  }
+  
+  // 3. Bearer token for API calls
   const authHeader = request.headers.authorization || "";
+  console.log("[checkAdmin] authHeader:", authHeader);
   if (authHeader === `Bearer ${ADMIN_SECRET}`) return true;
+  
   return false;
 }
 
-function requireAdmin(request, response) {
-  if (!checkAdmin(request)) {
-    response.writeHead(403, { "content-type": "text/html; charset=utf-8" });
-    response.end(`
-      <!doctype html>
-      <html lang="es"><head><meta charset="utf-8"><title>Acceso denegado</title>
-      <style>body{font-family:system-ui;background:#070707;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
-      .box{background:#0d0d0f;padding:40px;border-radius:16px;border:1px solid #333;text-align:center}
-      input{padding:10px 16px;border:1px solid #333;background:#1a1a1a;color:#fff;border-radius:8px;margin-right:8px}
-      button{padding:10px 16px;background:#ec4899;border:none;border-radius:8px;color:#fff;font-weight:600;cursor:pointer}
-      </style></head>
-      <body><div class="box"><h2>🔒 Área de administración</h2><p style="color:#888;margin:16px 0">Requiere autenticación de admin</p>
-      <form method="POST" action="/admin/login">
-        <input type="password" name="secret" placeholder="Secret" autocomplete="current-password" required>
-        <button type="submit">Entrar</button>
-      </form>
-      <p style="color:#666;font-size:12px;margin-top:16px">Configura ADMIN_SECRET en .env</p></div></body></html>
-    `);
-    return false;
+async function requireAdmin(request, response) {
+  console.log("[requireAdmin] Called for dashboard/calendario");
+  const cookie = request.headers.cookie || "";
+  console.log("[requireAdmin] Cookie:", cookie);
+  
+  // Check our admin cookie (local dev)
+  const match = cookie.match(new RegExp(`${ADMIN_COOKIE_NAME}=([^;]+)`));
+  console.log("[requireAdmin] match:", match);
+  if (match && match[1] === ADMIN_SECRET) {
+    console.log("[requireAdmin] Admin cookie matched!");
+    return true;
   }
-  return true;
+  
+  // Check main site session + validate in Neon
+  const mainMatch = cookie.match(new RegExp(`${MAIN_SESSION_COOKIE}=([^;]+)`));
+  console.log("[requireAdmin] mainMatch:", mainMatch);
+  if (mainMatch) {
+    const sessionId = mainMatch[1];
+    const user = await validateSessionInNeon(sessionId);
+    if (user) {
+      // Attach user info to request for downstream use
+      request.bunkerUser = user;
+      return true;
+    }
+  }
+  
+  // Bearer token for API
+  const authHeader = request.headers.authorization || "";
+  console.log("[requireAdmin] authHeader:", authHeader);
+  if (authHeader === `Bearer ${ADMIN_SECRET}`) return true;
+  
+  // Denied
+  response.writeHead(403, { "content-type": "text/html; charset=utf-8" });
+  response.end(`
+    <!doctype html>
+    <html lang="es"><head><meta charset="utf-8"><title>Acceso denegado</title>
+    <style>body{font-family:system-ui;background:#070707;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
+    .box{background:#0d0d0f;padding:40px;border-radius:16px;border:1px solid #333;text-align:center;max-width:400px}
+    input{padding:10px 16px;border:1px solid #333;background:#1a1a1a;color:#fff;border-radius:8px;margin-right:8px;width:100%;box-sizing:border-box;margin-bottom:12px}
+    button{padding:10px 16px;background:#ec4899;border:none;border-radius:8px;color:#fff;font-weight:600;cursor:pointer;width:100%}
+    a{color:#5AA9FF;text-decoration:none}
+    </style></head>
+    <body><div class="box"><h2>🔒 Área de administración</h2>
+    <p style="color:#888;margin:16px 0">Requiere sesión de admin en <strong>elbunker.com.ar</strong></p>
+    <p style="color:#666;font-size:12px">Iniciá sesión en el sitio principal y volvé.</p>
+    <form method="POST" action="/admin/login" style="margin-top:16px">
+      <input type="password" name="secret" placeholder="ADMIN_SECRET (solo local dev)" autocomplete="current-password">
+      <button type="submit">Entrar con secret local</button>
+    </form>
+    <p style="color:#666;font-size:12px;margin-top:16px">Configura MAIN_SESSION_COOKIE en .env para validar contra Neon</p></div></body></html>
+  `);
+  return false;
 }
 
-// Login endpoint
+// Login endpoint (local dev fallback only)
 async function handleAdminLogin(request, response, url) {
   if (request.method !== "POST") return sendError(response, 405, "Method not allowed");
   const body = await readBody(request);
@@ -1409,11 +1487,19 @@ function buildNav(current, isAdmin = false) {
 }
 
 function buildHomePage(navItems, isAdmin = false) {
+  // Main tools - always visible
+  const videoCard = `<div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">🎬</div><h2>Crear Video (Reels)</h2><p>Generá Reels 9:16 con portada, waveform, progreso y marca. Export MP4 H.264/AAC offline via WebCodecs.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/video">Abrir</a></div>`;
+  
+  const historiaCard = `<div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📖</div><h2>Crear Historia</h2><p>Stories 9:16 con plantillas: servicio+precio, editorial, grid canciones, impacto, minimal, agenda. Export PNG.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/historia">Abrir</a></div>`;
+  
+  const feedCard = `<div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">🖼️</div><h2>Crear Feed (Carousel)</h2><p>Posts 4:5 multi-slide. Mismo sistema de plantillas que historias. Export PNG por slide.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/feed">Abrir</a></div>`;
+
+  // Admin-only tools
   const calendarCard = isAdmin
     ? `<div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📅</div><h2>Calendario Comercial</h2><p>Planificá promos y fechas clave. Cargá servicios, variantes de precio y abrí la plantilla en historias.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/calendario">Abrir</a></div>`
     : "";
   const dashboardCard = isAdmin
-    ? `<div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📊</div><h2>Dashboard</h2><p>Métricas de Instagram, atribución de ventas, campañas y estado de conexiones.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/dashboard">Abrir</a></div>`
+    ? `<div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📊</div><h2>Dashboard</h2><p>Métricas de Instagram (CSV manual), atribución de ventas, campañas y conexiones.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/dashboard">Abrir</a></div>`
     : "";
   
   return `<!doctype html>
@@ -1464,9 +1550,11 @@ function buildHomePage(navItems, isAdmin = false) {
     <h1 style="font-size:28px;margin:0 0 8px;">El Búnker Tools</h1>
     <p style="color:var(--light);margin:0 0 40px;">Herramientas para crear contenido de Instagram: Reels, Stories y Feed posts.</p>
     <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">
+            ${videoCard}
+            ${historiaCard}
+            ${feedCard}
             ${calendarCard}
             ${dashboardCard}
-            <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📸</div><h2>Simulador Instagram</h2><p>Previsualizá cómo quedan tus posts y reels en la grilla del perfil de @elbunkerprod antes de publicar.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/simulador">Abrir</a></div>
     </div>
   </main>
   <script>
@@ -1600,6 +1688,10 @@ async function route(request, response) {
   // Project routes
   for (const [key, proj] of Object.entries(PROJECTS)) {
     if (pathname === `/${key}` || pathname === `/${key}/`) {
+      // Protect admin-only projects
+      if ((key === "dashboard" || key === "calendario") && !(await requireAdmin(request, response))) {
+        return; // requireAdmin already sent response
+      }
       const html = await serveProjectIndex(proj, key);
       return sendHtml(response, html);
     }
@@ -1779,6 +1871,7 @@ async function route(request, response) {
   }
 
   if (pathname === "/api/calendar-events" && request.method === "GET") {
+    if (!(await requireAdmin(request, response))) return;
     return handleCalendarEvents(request, response, url);
   }
   if (pathname === "/api/telegram/send-photo" && request.method === "POST") {
@@ -1857,8 +1950,9 @@ async function route(request, response) {
     return sendJson(response, 200, { received: true, events });
   }
 
-  // Sales summary - usa tablas reales que existen: posts + services
+  // Sales summary - usa tablas reales que existen: posts + services (admin only)
   if (pathname === "/api/sales/summary" && request.method === "GET") {
+    if (!(await requireAdmin(request, response))) return;
     try {
       const cfg = dbSql();
       if (!cfg) throw new Error("DB not configured");
