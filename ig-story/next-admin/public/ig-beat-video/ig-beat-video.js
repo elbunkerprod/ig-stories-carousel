@@ -211,21 +211,6 @@ const ASPECTS = {
   },
 };
 
-const PAUSE_STORE_KEY = "bunker:beat-video:pause:v2";
-
-function loadPauseStore() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PAUSE_STORE_KEY) || "null");
-    if (raw && typeof raw === "object") {
-      return {
-        offsets: raw.offsets && typeof raw.offsets === "object" ? raw.offsets : {},
-        locked: !!raw.locked,
-      };
-    }
-  } catch {}
-  return { offsets: {}, locked: false };
-}
-
 const DEFAULT_CONFIG = {
   aspect: "9:16",
   duration: 25,
@@ -238,6 +223,7 @@ const DEFAULT_CONFIG = {
   grain: true,
   fadeOut: true,
   monitor: false,
+  muted: false,
   showMercadoPago: true,
 };
 
@@ -361,9 +347,6 @@ export class BeatVideoComposer extends HTMLElement {
   constructor() {
     super(); this.attachShadow({mode:"open"});
     this.config={...DEFAULT_CONFIG};
-    this._pauseStore=loadPauseStore();
-    this._pauseAdjust=false;
-    this._dragPause=null;
     this.beat=null; this.cover=null; this.ready=false; this.playing=false; this.recording=false;
     this.guides=true; this._amp=0; this._raf=0; this._noise=[]; this._built=false;
     this._mediaNode=null; this._audioUrl=null; this._decodedAudio=null; this._decodedUrl=null;
@@ -403,7 +386,6 @@ export class BeatVideoComposer extends HTMLElement {
     await document.fonts.ready.catch(()=>{});
     this._rebuildLayout(); this._drawPoster(); this._resolveReady();
     this._bindPad();
-    this._syncPauseCursor();
     // Recursos opcionales en background: nunca bloquean la disponibilidad del beat.
     // Fallback al archivo estático si el proxy falla o tarda demasiado
     this._loadImage("/api/mercadopago-logo",5000)
@@ -417,7 +399,7 @@ export class BeatVideoComposer extends HTMLElement {
   setConfig(p={}){
     const pa=this.config.aspect;
     this.config={...this.config,...p};
-    if(this._monitor) this._monitor.gain.value=this.config.monitor?1:0;
+    if(this._monitor) this._monitor.gain.value=(this.config.monitor&&!this.config.muted)?1:0;
     if(!this._built||!this.layout) return this.config;
     if(this.config.aspect!==pa) this._rebuildLayout();
     this._drawPoster();
@@ -829,7 +811,7 @@ export class BeatVideoComposer extends HTMLElement {
     this._pausedT=null;
     // Espera el waveform como máximo 6s; si no está listo, arranca igual (barras sintéticas).
     if(this._waveformReady)await Promise.race([this._waveformReady,new Promise(r=>setTimeout(r,6000))]);
-    await this._ensureAudioReady();this._ensureGraph();if(this._actx.state==="suspended")await this._actx.resume();this._monitor.gain.value=this.config.monitor?1:0;
+    await this._ensureAudioReady();this._ensureGraph();if(this._actx.state==="suspended")await this._actx.resume();this._monitor.gain.value=(this.config.monitor&&!this.config.muted)?1:0;
     const tot=Math.max(0,Number(this.audio.duration)||0),off=clamp(Number(this.config.offset)||0,0,Math.max(0,tot-0.3)),cfgDur=Number(this.config.duration)||0,dur=cfgDur>0?Math.min(cfgDur,tot>0?tot-off:25):(tot>0?tot-off:25);
     let rec=null,str=null,fin=false,rs=false;this._chunks=[];
     if(record){const cs=this.canvas.captureStream(30);str=new MediaStream([...cs.getVideoTracks(),...this._dest.stream.getAudioTracks()]);const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>window.MediaRecorder?.isTypeSupported?.(t));if(!mime)throw new Error("No MediaRecorder");rec=new MediaRecorder(str,{mimeType:mime,videoBitsPerSecond:12e6,audioBitsPerSecond:192e3});rec.ondataavailable=e=>{if(e.data.size)this._chunks.push(e.data);};rec.start(250);this.recording=true;}
@@ -918,77 +900,18 @@ export class BeatVideoComposer extends HTMLElement {
     const pt=e=>{const box=this.canvas.getBoundingClientRect(),k=this.canvas.width/box.width;return{x:(e.clientX-box.left)*k,y:(e.clientY-box.top)*k};};
     this.canvas.addEventListener("pointermove",e=>{
       const {x,y}=pt(e);
-      // Arrastre del botón pausa (con o sin modo ajuste; requiere estar desbloqueado)
-      if(this._pausePending){
-        const p=this._pausePending, dx=x-p.sx, dy=y-p.sy;
-        if(!p.moved && Math.hypot(dx,dy)<5) return;
-        p.moved=true;
-        this._dragPause=p;
-        this._pausePending=null;
-        this.canvas.style.cursor="grabbing";
-        this.setPauseOffset(p.ox+dx,p.oy+dy,{save:false});
-        return;
-      }
-      if(this._dragPause){
-        const d=this._dragPause;
-        this.setPauseOffset(d.ox+(x-d.sx),d.oy+(y-d.sy),{save:false});
-        return;
-      }
-      if(this._pauseAdjust&&!this.isPauseLocked()){
-        this.canvas.style.cursor=this._hitTestPlay(x,y)?"grab":"crosshair";
-        return;
-      }
-      // Pista visual: el botón pausa se puede agarrar y arrastrar (si no está bloqueado)
-      const overPause=!this.isPauseLocked()&&!this.recording&&this._hitTestPlay(x,y);
-      if(overPause){this.canvas.style.cursor="grab";}
-      else if(this.canvas.style.cursor==="grab"){this.canvas.style.cursor="";}
       if(!this._infoOpen)return;
       const hover=this._hitTestCopyBtn(x,y);
       if(hover!==this._copyBtnHover){this._copyBtnHover=hover;this._drawPoster();}
     });
-    const endPauseDrag=()=>{
-      if(this._pausePending){
-        const p=this._pausePending;this._pausePending=null;
-        this.canvas.style.cursor=this._pauseAdjust&&!this.isPauseLocked()?"crosshair":"";
-        if(!p.moved)this.press("play");
-        return;
-      }
-      if(!this._dragPause)return;
-      this._dragPause=null;
-      const o=this.getPauseOffset();
-      this.setPauseOffset(o.dx,o.dy);
-      this.canvas.style.cursor=(this._pauseAdjust&&!this.isPauseLocked())?"crosshair":"";
-    };
-    this.canvas.addEventListener("pointerup",endPauseDrag);
-    this.canvas.addEventListener("pointercancel",endPauseDrag);
     this.canvas.addEventListener("pointerdown",e=>{
       if(!this.beat)return;
       const {x,y}=pt(e);
-      // Modo ajuste: solo se arrastra el botón pausa (no dispara play ni otros controles)
-      if(this._pauseAdjust&&!this.isPauseLocked()){
-        if(this._hitTestPlay(x,y)){
-          const off=this.getPauseOffset();
-          this._dragPause={sx:x,sy:y,ox:off.dx,oy:off.dy};
-          this.canvas.style.cursor="grabbing";
-          try{this.canvas.setPointerCapture(e.pointerId);}catch{}
-          e.preventDefault();
-        }
-        return;
-      }
       // Check modal/drawer close buttons first
       if(this._infoOpen && this._hitTestInfoClose(x,y)){this._toggleInfo();return;}
       if(this._commentsOpen && this._hitTestCommentsClose(x,y)){this._toggleComments();return;}
-      // Botón pausa: click = play/pausa; mantener y arrastrar = mover (si está desbloqueado)
-      if(this._hitTestPlay(x,y)){
-        if(!this.isPauseLocked()&&!this.recording){
-          const off=this.getPauseOffset();
-          this._pausePending={sx:x,sy:y,ox:off.dx,oy:off.dy,moved:false};
-          try{this.canvas.setPointerCapture(e.pointerId);}catch{}
-          e.preventDefault();
-          return;
-        }
-        this.press("play");return;
-      }
+      // Botón pausa: click = play/pausa
+      if(this._hitTestPlay(x,y)){this.press("play");return;}
       if(this._hitTestSpeed(x,y)){this.press("fast");return;}
       if(this._hitTestLike(x,y)){this._toggleLike();return;}
       if(this._hitTestComment(x,y)){this._toggleComments();return;}
@@ -1433,50 +1356,12 @@ export class BeatVideoComposer extends HTMLElement {
     ctx.fillText(lt, lockX+ls+lg, lockY);
   }
 
-  // --- Ajuste de posición del botón pausa (calce con el play nativo de IG) ---
-  getPauseOffset(aspect=this.config.aspect){
-    const o=this._pauseStore.offsets?.[aspect]||{};
-    return {dx:Number(o.dx)||0,dy:Number(o.dy)||0};
-  }
-  isPauseLocked(){return !!this._pauseStore.locked;}
-  setPauseOffset(dx,dy,{aspect=this.config.aspect,save=true}={}){
-    dx=Math.round(Number(dx)||0);dy=Math.round(Number(dy)||0);
-    if(!this._pauseStore.offsets)this._pauseStore.offsets={};
-    this._pauseStore.offsets[aspect]={dx,dy};
-    if(save)this._savePauseStore();
-    if(!this.playing)this._drawPoster();
-    this.dispatchEvent(new CustomEvent("bunker-pause-change",{bubbles:true,composed:true,detail:{...this.getPauseOffset(aspect),locked:this.isPauseLocked()}}));
-    return {dx,dy};
-  }
-  setPauseLocked(locked){
-    this._pauseStore.locked=!!locked;
-    if(locked)this._pauseAdjust=false;
-    this._savePauseStore();
-    this._syncPauseCursor();
-    this.dispatchEvent(new CustomEvent("bunker-pause-change",{bubbles:true,composed:true,detail:{...this.getPauseOffset(),locked:this.isPauseLocked()}}));
-    return this._pauseStore.locked;
-  }
-  resetPauseOffset(){return this.setPauseOffset(0,0);}
-  setPauseAdjust(on){
-    this._pauseAdjust=!!on&&!this.isPauseLocked();
-    this._syncPauseCursor();
-    return this._pauseAdjust;
-  }
-  _savePauseStore(){
-    try{localStorage.setItem(PAUSE_STORE_KEY,JSON.stringify(this._pauseStore));}catch{}
-  }
-  _syncPauseCursor(){
-    if(!this.canvas)return;
-    this.canvas.style.cursor=this.isPauseLocked()?"default":(this._pauseAdjust?"crosshair":"");
-  }
-
   _padButtons(){
     const L=this.layout;
     const r=L.playRadius??70;
-    // Posición FIJA (spec IG) + desplazamiento guardado (calce manual con el play de IG).
-    const off=this.getPauseOffset();
-    const cx=(L.playCenterX??540)+off.dx;
-    const cy=(L.playCenterY??913)+off.dy;
+    // Posición FIJA (spec IG).
+    const cx=L.playCenterX??540;
+    const cy=L.playCenterY??1020;
     return [
       {id:"play",sym:"pause",x:cx,y:cy,r,label:""},
     ];

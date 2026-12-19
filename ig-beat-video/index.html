@@ -1363,67 +1363,6 @@
         padding: 10px 12px;
       }
     }
-    /* Ajuste de posición del botón pausa (calce con el play nativo de IG) */
-    .pause-adjust {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      width: min(620px, 100%);
-      margin-top: 12px;
-      padding: 10px 12px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      background: var(--panel);
-      box-sizing: border-box;
-    }
-    .pause-adjust .pa-title {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--light);
-    }
-    .pause-adjust label {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 11px;
-      color: var(--light);
-    }
-    .pause-adjust input[type="number"] {
-      width: 62px;
-      padding: 6px 8px;
-      border: 1px solid var(--line-strong);
-      border-radius: 7px;
-      background: #08080a;
-      color: var(--white);
-      font: inherit;
-      font-size: 11px;
-      outline: none;
-    }
-    .pause-adjust input[type="number"]:focus { border-color: var(--accent); }
-    .pause-adjust input[type="number"]:disabled { opacity: 0.45; }
-    .pause-adjust button { padding: 6px 10px; font-size: 11px; border-radius: 7px; }
-    .pause-adjust button.on {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-    }
-    .pause-adjust button.locked {
-      background: var(--white);
-      border-color: var(--white);
-      color: var(--black);
-      font-weight: 700;
-    }
-    .pause-adjust .pa-state {
-      flex-basis: 100%;
-      text-align: center;
-      font-size: 10px;
-      color: var(--light);
-    }
-    .pause-adjust .pa-state:empty { display: none; }
   </style>
 </head>
 <body data-aspect="9:16">
@@ -1474,17 +1413,6 @@
         <button class="view-tab active" data-view="player" type="button">Player</button>
         <button class="view-tab" data-view="reel" type="button">Reel</button>
         <button class="view-tab" data-view="portada" type="button">Portada</button>
-      </div>
-
-      <!-- Ajuste fino del botón pausa para encajarlo con el play nativo de IG -->
-      <div class="pause-adjust" id="pauseAdjust">
-        <span class="pa-title">Pausa · calce con IG</span>
-        <label>X <input id="pauseDxInput" type="number" step="1" value="0" inputmode="numeric" /></label>
-        <label>Y <input id="pauseDyInput" type="number" step="1" value="0" inputmode="numeric" /></label>
-        <button id="pauseAdjustBtn" type="button" title="Arrastrá el botón pausa sobre el preview">Mover en preview</button>
-        <button id="pauseLockBtn" type="button" title="Guarda y bloquea la posición para que no se mueva más">Bloquear</button>
-        <button id="pauseResetBtn" type="button" title="Vuelve a la posición original (0,0)">Reset</button>
-        <span class="pa-state" id="pauseState"></span>
       </div>
 
       <div class="stage-frame" id="stageFrame">
@@ -1543,6 +1471,7 @@
 
       <div class="actions">
         <button id="previewBtn" type="button">Ver preview</button>
+        <button id="muteBtn" type="button" aria-pressed="false">Silenciar</button>
         <button id="recordBtn" type="button" class="primary">Renderizar MP4</button>
         <button id="pngBtn" type="button">PNG del frame</button>
         <button id="coverBtn" type="button">Portada 4:5</button>
