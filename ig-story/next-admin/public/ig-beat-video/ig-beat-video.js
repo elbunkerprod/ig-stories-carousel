@@ -392,7 +392,9 @@ export class BeatVideoComposer extends HTMLElement {
     this.canvas.width=ASPECTS[this.config.aspect].W;
     this.canvas.height=ASPECTS[this.config.aspect].H;
     this.canvas.setAttribute("role","img");this.canvas.setAttribute("aria-label","Video beat preview");
-    this.audio=document.createElement("audio");this.audio.preload="auto";this.audio.playsInline=true;this.audio.crossOrigin="anonymous";this.audio.muted=true;
+    // Preview con sonido: el audio NO va muteado por defecto. El volumen lo
+    // controla el monitor del grafo Web Audio (checkbox "Monitor de audio").
+    this.audio=document.createElement("audio");this.audio.preload="auto";this.audio.playsInline=true;this.audio.crossOrigin="anonymous";this.audio.muted=false;
     this.shadowRoot.append(st,this.canvas,this.audio);
     this.ctx=this.canvas.getContext("2d");
     this._noise=[makeNoiseTile(),makeNoiseTile(),makeNoiseTile()];
