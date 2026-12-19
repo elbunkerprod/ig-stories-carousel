@@ -1784,6 +1784,19 @@ async function route(request, response) {
     return sendJson(response, 200, { received: true, events });
   }
 
+  // Reciprocity endpoints
+  if (pathname === "/api/ig/reciprocity/sync" && request.method === "POST") {
+    const { syncReciprocity } = await import("./lib/ig-api.mjs");
+    const result = await syncReciprocity();
+    return sendJson(response, result.ok ? 200 : 500, result);
+  }
+
+  if (pathname === "/api/ig/reciprocity" && request.method === "GET") {
+    const { getReciprocityData } = await import("./lib/ig-api.mjs");
+    const data = await getReciprocityData();
+    return sendJson(response, 200, data);
+  }
+
   // PWA: manifest + service worker en la raíz (scope /), assets bajo /pwa/ y /shared/
   if (pathname === "/manifest.webmanifest" && request.method === "GET") {
     return serveFileUnder(response, join(ROOT, "public", "pwa"), "manifest.webmanifest", "application/manifest+json; charset=utf-8");

@@ -362,7 +362,15 @@ textarea{width:100%;box-sizing:border-box}
 .badge.published{background:rgba(34,197,94,.2);color:#4ade80}
 .badge.failed{background:rgba(248,113,113,.2);color:#f87171}
 .caption{font-size:13px;color:#ccc;margin:6px 0;white-space:pre-wrap}
-.scheduled-actions{display:flex;gap:8px;justify-content:flex-end}`;
+.scheduled-actions{display:flex;gap:8px;justify-content:flex-end}
+.recip-tab{padding:6px 12px;background:transparent;border:1px solid #333;border-radius:6px;font-size:12px;color:#aaa;cursor:pointer;transition:.15s}
+.recip-tab:hover{border-color:#555;color:#fff}
+.recip-tab.active{background:#ec4899;border-color:#ec4899;color:#fff}
+.reciprocity-content table tr:hover{background:rgba(255,255,255,.03)}
+.reciprocity-content table tr.selected{background:rgba(236,72,153,.15)}
+.reciprocity-content td a:hover{text-decoration:underline}
+.reciprocity-content th{font-weight:500}`;
+
 
 const h = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -951,23 +959,186 @@ class IgCalendar extends HTMLElement {
 
   _showIGPanel() {
     const overlay = h('div', { className: 'overlay' });
-    const panel = h('div', { className: 'overlay-panel', style: 'max-width:500px' }, [
+    const panel = h('div', { className: 'overlay-panel', style: 'max-width:600px;max-height:85vh' }, [
       h('div', { className: 'overlay-head' },
         h('strong', { textContent: 'Instagram Graph API' }),
         h('button', { textContent: 'Cerrar', onclick: () => overlay.remove() })
       ),
-      h('p', { style: 'font-size:13px;color:#aaa;margin:12px 0', textContent: 'Estado de la conexión y tokens.' }),
-      h('button', { className: 'main', textContent: 'Desconectar', style: 'background:#2a0a0a;border-color:#f87171;color:#f87171', onclick: async () => {
+      
+      // Connection status
+      h('div', { id: 'ig-connection-status', style: 'margin-bottom:16px' }, [
+        h('p', { style: 'font-size:13px;color:#aaa', textContent: 'Cargando estado...' })
+      ]),
+      
+      // Tabs for reciprocity
+      h('div', { className: 'reciprocity-tabs', style: 'display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid #333;padding-bottom:8px' }, [
+        h('button', { className: 'recip-tab active', dataset: { tab: 'mutual' }, textContent: 'Mutuos', onclick: (e) => this._switchRecipTab(e.target.dataset.tab) }),
+        h('button', { className: 'recip-tab', dataset: { tab: 'notFollowingBack' }, textContent: 'No me siguen', onclick: (e) => this._switchRecipTab(e.target.dataset.tab) }),
+        h('button', { className: 'recip-tab', dataset: { tab: 'notFollowedBack' }, textContent: 'No los sigo', onclick: (e) => this._switchRecipTab(e.target.dataset.tab) }),
+        h('button', { className: 'recip-tab', dataset: { tab: 'allFollowing' }, textContent: 'Siguiendo', onclick: (e) => this._switchRecipTab(e.target.dataset.tab) }),
+        h('button', { className: 'recip-tab', dataset: { tab: 'allFollowers' }, textContent: 'Seguidores', onclick: (e) => this._switchRecipTab(e.target.dataset.tab) }),
+      ]),
+      
+      // Sync button
+      h('div', { style: 'display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap' }, [
+        h('button', { className: 'main', textContent: '🔄 Sincronizar ahora', onclick: async () => {
+          const btn = overlay.querySelector('button[onclick*="Sincronizar"]');
+          btn.disabled = true; btn.textContent = 'Sincronizando...';
+          const res = await fetch('/api/ig/reciprocity/sync', { method: 'POST' });
+          const data = await res.json();
+          btn.disabled = false; btn.textContent = '🔄 Sincronizar ahora';
+          this._loadReciprocityData(overlay);
+        }}),
+        h('button', { textContent: '📋 Abrir perfil', style: 'background:#1a1a1a;border:1px solid #333', onclick: () => {
+          const sel = overlay.querySelector('[data-selected-user]');
+          if (sel) window.open(`https://instagram.com/${sel.dataset.selectedUser}`, '_blank');
+        }}),
+      ]),
+      
+      // Reciprocity content
+      h('div', { id: 'reciprocity-content', style: 'max-height:50vh;overflow-y:auto' }, [
+        h('p', { style: 'text-align:center;color:#888;padding:20px', textContent: 'Cargando...' })
+      ]),
+      
+      h('hr', { style: 'margin:16px 0;border-color:#333' }),
+      
+      // Disconnect
+      h('button', { className: 'main', textContent: 'Desconectar Instagram', style: 'background:#2a0a0a;border-color:#f87171;color:#f87171;width:100%', onclick: async () => {
         if (!confirm('Desconectar Instagram? Perderás los tokens guardados.')) return;
         await fetch('/api/ig/disconnect', { method: 'POST' });
         overlay.remove();
         this.render();
       }}),
-      h('p', { style: 'font-size:12px;color:#888;margin-top:16px', textContent: 'Los posts programados se publican automáticamente via worker (cron cada minuto).' })
+      h('p', { style: 'font-size:12px;color:#888;margin-top:16px;text-align:center', textContent: 'Los posts programados se publican automáticamente via worker (cron cada minuto).' })
     ]);
     overlay.appendChild(panel);
     this.shadowRoot.appendChild(overlay);
-    requestAnimationFrame(() => overlay.classList.add('visible'));
+    requestAnimationFrame(() => {
+      overlay.classList.add('visible');
+      this._loadConnectionStatus(overlay);
+      this._loadReciprocityData(overlay);
+    });
+  }
+
+  _switchRecipTab(tab) {
+    const overlay = this.shadowRoot.querySelector('.overlay');
+    if (!overlay) return;
+    overlay.querySelectorAll('.recip-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    this._renderRecipTab(overlay, tab);
+  }
+
+  async _loadConnectionStatus(overlay) {
+    try {
+      const res = await fetch('/api/ig/status');
+      const data = await res.json();
+      const el = overlay.querySelector('#ig-connection-status');
+      if (data.connected) {
+        el.innerHTML = `
+          <div style="display:flex;align-items:center;gap:12px;padding:12px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);border-radius:8px">
+            <span style="font-size:20px">✅</span>
+            <div>
+              <strong style="color:#4ade80">@${data.igUsername}</strong>
+              <div style="font-size:12px;color:#888">${data.followers?.toLocaleString()} seguidores · ${data.mediaCount} posts</div>
+              <div style="font-size:11px;color:#666">Token expira: ${new Date(data.tokenExpiresAt).toLocaleString('es-AR')}</div>
+            </div>
+          </div>`;
+      } else {
+        el.innerHTML = `<div style="padding:12px;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);border-radius:8px;color:#f87171">❌ No conectado: ${data.error || 'Desconocido'}</div>`;
+      }
+    } catch (e) {
+      overlay.querySelector('#ig-connection-status').innerHTML = `<div style="color:#f87171">Error: ${e.message}</div>`;
+    }
+  }
+
+  async _loadReciprocityData(overlay) {
+    try {
+      const res = await fetch('/api/ig/reciprocity');
+      const data = await res.json();
+      this._reciprocityCache = data;
+      this._renderRecipTab(overlay, 'mutual');
+      // Update counts on tabs
+      const tabLabels = {
+        mutual: 'Mutuos',
+        notFollowingBack: 'No me siguen',
+        notFollowedBack: 'No los sigo',
+        allFollowing: 'Siguiendo',
+        allFollowers: 'Seguidores',
+      };
+      const tabs = overlay.querySelectorAll('.recip-tab');
+      tabs.forEach(btn => {
+        const tab = btn.dataset.tab;
+        const count = data.counts[tab] ?? (tab === 'allFollowing' ? data.counts.following : tab === 'allFollowers' ? data.counts.followers : 0);
+        if (count !== undefined) btn.textContent = `${tabLabels[tab] || tab} (${count})`;
+      });
+    } catch (e) {
+      overlay.querySelector('#reciprocity-content').innerHTML = `<div style="color:#f87171;text-align:center;padding:20px">Error: ${e.message}</div>`;
+    }
+  }
+
+  _renderRecipTab(overlay, tab) {
+    const data = this._reciprocityCache;
+    if (!data) return;
+    const container = overlay.querySelector('#reciprocity-content');
+    
+    // Build the correct list for each tab
+    let list = [];
+    let statusText = '';
+    if (tab === 'mutual') {
+      list = data.lists.mutual || [];
+      statusText = '✓ Se siguen mutuamente';
+    } else if (tab === 'notFollowingBack') {
+      list = data.lists.notFollowingBack || [];
+      statusText = 'Tú los sigues · Ellos NO te siguen';
+    } else if (tab === 'notFollowedBack') {
+      list = data.lists.notFollowedBack || [];
+      statusText = 'Ellos te siguen · Tú NO los sigues';
+    } else if (tab === 'allFollowing') {
+      // Combine mutual + notFollowingBack = all following
+      list = [...(data.lists.mutual || []), ...(data.lists.notFollowingBack || [])];
+      statusText = 'Siguiendo';
+    } else if (tab === 'allFollowers') {
+      // Combine mutual + notFollowedBack = all followers
+      list = [...(data.lists.mutual || []), ...(data.lists.notFollowedBack || [])];
+      statusText = 'Seguidores';
+    }
+    
+    if (!list.length) {
+      container.innerHTML = `<p style="text-align:center;color:#888;padding:20px">Sin datos en esta pestaña</p>`;
+      return;
+    }
+    
+    // Deduplicate by ID (in case mutual appears in both)
+    const seen = new Set();
+    list = list.filter(u => {
+      if (seen.has(u.id)) return false;
+      seen.add(u.id);
+      return true;
+    });
+    
+    container.innerHTML = '';
+    const table = h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' });
+    const header = h('thead', {}, h('tr', { style: 'border-bottom:1px solid #333;position:sticky;top:0;background:#0d0d0f;z-index:1' }, [
+      h('th', { style: 'padding:8px;text-align:left;color:#888;font-weight:500' }, '@usuario'),
+      h('th', { style: 'padding:8px;text-align:left;color:#888;font-weight:500' }, statusText),
+    ]));
+    table.appendChild(header);
+    const tbody = h('tbody', {});
+    for (const user of list) {
+      const row = h('tr', { style: 'border-bottom:1px solid #222;cursor:pointer', dataset: { userId: user.id, username: user.username } }, [
+        h('td', { style: 'padding:10px 8px' }, [
+          h('a', { href: `https://instagram.com/${user.username}`, target: '_blank', rel: 'noopener', style: 'color:#ec4899;text-decoration:none;font-weight:600', textContent: `@${user.username}` })
+        ]),
+        h('td', { style: 'padding:10px 8px;color:#aaa;font-size:12px' }, statusText),
+      ]);
+      row.onclick = () => {
+        container.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
+        row.classList.add('selected');
+        row.dataset.selectedUser = user.username;
+      };
+      tbody.appendChild(row);
+    }
+    table.appendChild(tbody);
+    container.appendChild(table);
   }
 
   // Vista general: grilla del mes con marcadores de eventos
