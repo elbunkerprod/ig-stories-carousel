@@ -38,9 +38,9 @@ const ASPECTS = {
     H: 1920,
     safe: { top: 220, bottom: 1420, right: 920 },
     margin: 80,
-    // Marca "El Búnker" al pie de la zona segura (antes de la UI inferior de IG).
-    logoTop: 1378,
-    logoSize: 32,
+    // Marca "El Búnker" al pie del reel, fuera de la zona segura (como antes).
+    logoTop: 1656,
+    logoSize: 46,
     // Cover: 220..700 (480x480 centrada, debajo de la barra superior de IG).
     coverTop: 220,
     coverSize: 480,
@@ -99,14 +99,14 @@ const ASPECTS = {
     speedLabelSize: 16,
     speedLabelGap: 12,
     playY: null,
-    // "Escuchá el beat completo..." dentro de la zona segura, debajo de los checks.
-    bioBottomTop: 1350,
-    bioTop: 1350,
+    // "Escuchá el beat completo..." abajo, fuera de la zona segura, arriba del logo.
+    bioBottomTop: 1585,
+    bioTop: 1585,
     bioSize: 20,
     bioOffset: 10,
     // Botón Mercado Pago (1180..1248) + "Pago seguro" (1264..1282),
     // debajo del botón de pausa (que ocupa 1005..1145).
-    // checks 1292/1310/1328 => último ~1336; bio 1350..1370; logo 1378..1410.
+    // checks 1292/1310/1328 => último ~1336.
     // Ancho 600 (centrado) => x 240..840, lejos del chip 2x (x<=180).
     mpPointsTop: 1292,
     mpPointSize: 15,
@@ -126,9 +126,9 @@ const ASPECTS = {
     H: 1350,
     safe: { top: 100, bottom: 1240, right: 920 },
     margin: 80,
-    // Marca al pie de la zona segura (antes de la UI inferior).
-    logoTop: 1180,
-    logoSize: 28,
+    // Marca al pie, fuera de la zona segura (como antes).
+    logoTop: 1290,
+    logoSize: 32,
     // Cover: 120..480 (360x360 centrada).
     coverTop: 120,
     coverSize: 360,
@@ -180,13 +180,13 @@ const ASPECTS = {
     speedLabelSize: 14,
     speedLabelGap: 8,
     playY: null,
-    // "Escuchá el beat completo..." dentro de la zona segura, debajo de los checks.
-    bioBottomTop: 1062,
-    bioTop: 1062,
+    // "Escuchá el beat completo..." abajo, fuera de la zona segura, arriba del logo.
+    bioBottomTop: 1258,
+    bioTop: 1258,
     bioSize: 17,
     bioOffset: 10,
     // mpTop=905 -> botón 905..969; "Pago seguro" ~973..989;
-    // checks 1000/1018/1036 => último ~1043; bio 1062..1079; logo 1180..1208.
+    // checks 1000/1018/1036 => último ~1043; bio 1258; logo 1290..1322.
     mpPointsTop: 1000,
     mpPointSize: 13,
     mpPointGap: 18,
