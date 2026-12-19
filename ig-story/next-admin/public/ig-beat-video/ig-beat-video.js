@@ -77,12 +77,12 @@ const ASPECTS = {
     // Time labels (se alinean a los extremos reales de la barra)
     timeSize: 18,
     timeOffsetY: -18,
-    // Botón pausa (IG overlay): centro en y=1013 (56% - 62px), alineado con el
-    // play nativo de IG (antes en 1075 quedaba por debajo y formaban un "8").
-    // Su círculo (943..1083) roza la timeline (975..981) sin tapar la waveform (900..940),
-    // igual que el play real de IG.
+    // Botón pausa (IG overlay): centro en y=1044 (ajuste intermedio entre 1013,
+    // donde quedaba por encima del play de IG, y 1075, donde quedaba por debajo).
+    // Su círculo (974..1114) cubre la timeline (975..981) sin tapar la waveform
+    // (900..940), igual que el play real de IG.
     playCenterX: 540,
-    playCenterY: 1013,
+    playCenterY: 1044,
     playRadius: 70,
     // Columna de acciones de IG (lado derecho)
     actionsX: 998,
