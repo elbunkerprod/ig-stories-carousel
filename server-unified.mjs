@@ -21,6 +21,12 @@ import { pipeline } from "node:stream/promises";
 import { getBeatsCatalog, normalizeBeat as normalizeApiBeat } from "./lib/elbunker-api.mjs";
 import { SERVICIOS, generarTextoPrecios } from "./ig-story/services.config.js";
 
+// Load .env
+try {
+  const { config } = await import("dotenv");
+  config();
+} catch {}
+
 // --- Servicios desde Neon DB (con fallback a services.config.js) ---
 let _neonSql = null;
 function dbSql() {
@@ -1685,6 +1691,97 @@ async function route(request, response) {
   }
   if (pathname === "/api/telegram/send-photo" && request.method === "POST") {
     return handleTelegramSendPhoto(request, response, url);
+  }
+
+  // Instagram Graph API routes
+  if (pathname === "/api/ig/auth" && request.method === "GET") {
+    const { getAuthUrl } = await import("./lib/ig-api.mjs");
+    const state = url.searchParams.get("state") || "default";
+    const authUrl = getAuthUrl(state);
+    response.writeHead(302, { location: authUrl });
+    return response.end();
+  }
+
+  if (pathname === "/api/ig/callback" && request.method === "GET") {
+    const { setTokensFromAuth } = await import("./lib/ig-api.mjs");
+    const code = url.searchParams.get("code");
+    const error = url.searchParams.get("error");
+    if (error) {
+      return sendHtml(response, `<html><body>Error: ${error}</body></html>`);
+    }
+    if (!code) {
+      return sendError(response, 400, "Missing code");
+    }
+    try {
+      await setTokensFromAuth(code);
+      return sendHtml(response, `
+        <html><body style="font-family:system-ui;padding:40px;text-align:center">
+          <h1>✅ Instagram conectado</h1>
+          <p>Podés cerrar esta ventana y volver al <a href="/calendario">calendario</a>.</p>
+          <script>setTimeout(()=>window.close(),2000)</script>
+        </body></html>
+      `);
+    } catch (e) {
+      return sendHtml(response, `<html><body>Error: ${e.message}</body></html>`);
+    }
+  }
+
+  if (pathname === "/api/ig/status" && request.method === "GET") {
+    const { getConnectionStatus } = await import("./lib/ig-api.mjs");
+    const status = await getConnectionStatus();
+    return sendJson(response, 200, status);
+  }
+
+  if (pathname === "/api/ig/disconnect" && request.method === "POST") {
+    const { disconnect } = await import("./lib/ig-api.mjs");
+    await disconnect();
+    return sendJson(response, 200, { ok: true });
+  }
+
+  if (pathname === "/api/ig/schedule" && request.method === "POST") {
+    const { schedulePost } = await import("./lib/ig-api.mjs");
+    const body = await readBody(request);
+    const data = JSON.parse(body);
+    const item = await schedulePost(data);
+    return sendJson(response, 200, item);
+  }
+
+  if (pathname === "/api/ig/scheduled" && request.method === "GET") {
+    const { getScheduledPosts } = await import("./lib/ig-api.mjs");
+    const posts = await getScheduledPosts();
+    return sendJson(response, 200, posts);
+  }
+
+  if (pathname === "/api/ig/scheduled" && request.method === "DELETE") {
+    const { cancelScheduledPost } = await import("./lib/ig-api.mjs");
+    const id = url.searchParams.get("id");
+    if (!id) return sendError(response, 400, "Missing id");
+    const ok = await cancelScheduledPost(id);
+    return sendJson(response, 200, { ok });
+  }
+
+  // Webhook verification (GET) and events (POST)
+  if (pathname === "/api/ig/webhook" && request.method === "GET") {
+    const { verifyWebhook } = await import("./lib/ig-api.mjs");
+    const mode = url.searchParams.get("hub.mode");
+    const token = url.searchParams.get("hub.verify_token");
+    const challenge = url.searchParams.get("hub.challenge");
+    const verified = verifyWebhook(mode, token, challenge);
+    if (verified) {
+      response.writeHead(200, { "Content-Type": "text/plain" });
+      return response.end(verified);
+    }
+    return sendError(response, 403, "Webhook verification failed");
+  }
+
+  if (pathname === "/api/ig/webhook" && request.method === "POST") {
+    const { handleWebhookEvent } = await import("./lib/ig-api.mjs");
+    const body = await readBody(request);
+    const payload = JSON.parse(body);
+    const events = await handleWebhookEvent(payload.entry || []);
+    // Store events for dashboard (follows/unfollows/mentions/comments)
+    console.log("[IG Webhook]", JSON.stringify(events));
+    return sendJson(response, 200, { received: true, events });
   }
 
   // PWA: manifest + service worker en la raíz (scope /), assets bajo /pwa/ y /shared/

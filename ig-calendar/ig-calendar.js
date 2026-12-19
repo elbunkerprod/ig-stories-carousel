@@ -349,7 +349,20 @@ textarea{width:100%;box-sizing:border-box}
 .grid-mes.salida{opacity:0;transform:translateX(-20px)}
 .grid-mes.entrada{opacity:1;transform:translateX(0)}
 .lista-vista{opacity:0;transform:translateX(20px);transition:opacity .3s cubic-bezier(.2,.8,.2,1),transform .3s cubic-bezier(.2,.8,.2,1)}
-.lista-vista.visible{opacity:1;transform:translateX(0)}`;
+.lista-vista.visible{opacity:1;transform:translateX(0)}
+.toggle-vista button.active{background:#ec4899;border-color:#ec4899;color:#fff}
+.scheduled-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.scheduled{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px}
+.scheduled.pending{border-color:rgba(236,72,153,.4)}
+.scheduled.published{border-color:rgba(34,197,94,.4);opacity:.7}
+.scheduled.failed{border-color:rgba(248,113,113,.4)}
+.scheduled-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px}
+.badge{font-size:11px;padding:2px 8px;border-radius:999px;font-weight:700;text-transform:uppercase}
+.badge.pending{background:rgba(236,72,153,.2);color:#f472b6}
+.badge.published{background:rgba(34,197,94,.2);color:#4ade80}
+.badge.failed{background:rgba(248,113,113,.2);color:#f87171}
+.caption{font-size:13px;color:#ccc;margin:6px 0;white-space:pre-wrap}
+.scheduled-actions{display:flex;gap:8px;justify-content:flex-end}`;
 
 const h = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -859,19 +872,34 @@ class IgCalendar extends HTMLElement {
         : '';
     const toggle = h('div', { className: 'toggle-vista', role: 'group', ariaLabel: 'Vista del calendario' },
       h('button', { textContent: 'Mes', className: this.vista === 'mes' ? 'active' : '', onclick: () => { this.vista = 'mes'; this.render(); } }),
-      h('button', { textContent: 'Lista', className: this.vista === 'lista' ? 'active' : '', onclick: () => { this.vista = 'lista'; this.render(); } }));
+      h('button', { textContent: 'Lista', className: this.vista === 'lista' ? 'active' : '', onclick: () => { this.vista = 'lista'; this.render(); } }),
+      h('button', { textContent: 'Programados', className: this.vista === 'programados' ? 'active' : '', onclick: () => { this.vista = 'programados'; this.render(); } }));
+
+    // Instagram connection status
+    let igUser = null;
+    try {
+      const res = await fetch('/api/ig/status');
+      const data = await res.json();
+      if (data.connected) igUser = data;
+    } catch {}
+
+    const igBtn = igUser
+      ? h('button', { textContent: `IG: @${igUser.igUsername}`, style: 'background:#0d7377;border-color:#14a3a8;color:#fff', onclick: () => this._showIGPanel() })
+      : h('button', { textContent: 'Conectar Instagram', className: 'main', onclick: () => window.open('/api/ig/auth', '_blank', 'width=600,height=700') });
+
     // Preservar el overlay abierto (morph) entre re-renders
     const overlayPrevio = this.shadowRoot.querySelector('.overlay');
-    
+
     let contenido;
     if (this.vista === 'mes') {
       contenido = [this._gridMes(mm)];
-    } else {
-      // List view: use async _crearTarjetaLista for REAL previews
+    } else if (this.vista === 'lista') {
       const postsDelMes = this.posts.filter((p) => p.scheduled_at.startsWith(mm));
       contenido = await Promise.all(postsDelMes.map((p) => this._crearTarjetaLista(p)));
+    } else { // 'programados'
+      contenido = [await this._renderScheduledPosts()];
     }
-    
+
     this.shadowRoot.replaceChildren(
       h('style', { textContent: CSS }),
       h('header', {},
@@ -879,6 +907,7 @@ class IgCalendar extends HTMLElement {
         h('h2', { textContent: nombre }),
         h('button', { textContent: '›', ariaLabel: 'Mes siguiente', onclick: () => mover(1) }),
         toggle,
+        igBtn,
         h('button', { textContent: 'Exportar JSON', onclick: () => this.exportar() }),
         h('button', { textContent: 'Activar avisos', onclick: () => this.activarAvisos() })),
       aviso,
@@ -886,6 +915,59 @@ class IgCalendar extends HTMLElement {
       h('p', { className: 'precio', textContent: resumen }),
       ...contenido);
     if (overlayPrevio) this.shadowRoot.appendChild(overlayPrevio);
+  }
+
+  async _renderScheduledPosts() {
+    try {
+      const res = await fetch('/api/ig/scheduled');
+      const posts = await res.json();
+      const container = h('div', { className: 'scheduled-list' });
+      if (!posts.length) {
+        container.appendChild(h('p', { style: 'text-align:center;color:#888;padding:40px', textContent: 'No hay publicaciones programadas' }));
+        return container;
+      }
+      for (const p of posts.sort((a,b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))) {
+        const card = h('article', { className: `scheduled ${p.status}` }, [
+          h('div', { className: 'scheduled-head' },
+            h('strong', { textContent: `${p.mediaType} · ${new Date(p.scheduledAt).toLocaleString('es-AR')}` }),
+            h('span', { className: `badge ${p.status}`, textContent: p.status })
+          ),
+          h('p', { className: 'caption', textContent: p.caption?.slice(0, 200) || '' }),
+          h('div', { className: 'scheduled-actions' },
+            h('button', { textContent: 'Cancelar', onclick: async () => {
+              if (!confirm('Cancelar esta publicación?')) return;
+              await fetch(`/api/ig/scheduled?id=${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+              this.render();
+            }})
+          )
+        ]);
+        container.appendChild(card);
+      }
+      return container;
+    } catch (e) {
+      return h('p', { style: 'color:#f87171', textContent: `Error cargando programados: ${e.message}` });
+    }
+  }
+
+  _showIGPanel() {
+    const overlay = h('div', { className: 'overlay' });
+    const panel = h('div', { className: 'overlay-panel', style: 'max-width:500px' }, [
+      h('div', { className: 'overlay-head' },
+        h('strong', { textContent: 'Instagram Graph API' }),
+        h('button', { textContent: 'Cerrar', onclick: () => overlay.remove() })
+      ),
+      h('p', { style: 'font-size:13px;color:#aaa;margin:12px 0', textContent: 'Estado de la conexión y tokens.' }),
+      h('button', { className: 'main', textContent: 'Desconectar', style: 'background:#2a0a0a;border-color:#f87171;color:#f87171', onclick: async () => {
+        if (!confirm('Desconectar Instagram? Perderás los tokens guardados.')) return;
+        await fetch('/api/ig/disconnect', { method: 'POST' });
+        overlay.remove();
+        this.render();
+      }}),
+      h('p', { style: 'font-size:12px;color:#888;margin-top:16px', textContent: 'Los posts programados se publican automáticamente via worker (cron cada minuto).' })
+    ]);
+    overlay.appendChild(panel);
+    this.shadowRoot.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add('visible'));
   }
 
   // Vista general: grilla del mes con marcadores de eventos
