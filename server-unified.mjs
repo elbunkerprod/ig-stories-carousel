@@ -371,6 +371,16 @@ const PROJECTS = {
     aspect: "4:5",
     description: "Calendario comercial · promos por fecha",
   },
+  dashboard: {
+    name: "Dashboard",
+    short: "Dashboard",
+    icon: "📊",
+    path: "ig-dashboard",
+    index: "index.html",
+    script: "ig-dashboard.js",
+    aspect: "4:5",
+    description: "Métricas, conexiones, atribución de ventas y campañas",
+  },
 };
 
 // Simulador de Instagram: build estático (Vite) commiteado en simulador-dist/.
@@ -1693,6 +1703,19 @@ async function route(request, response) {
     return handleTelegramSendPhoto(request, response, url);
   }
 
+  if (pathname === "/api/telegram/status" && request.method === "GET") {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const chatId = process.env.TELEGRAM_CHAT_ID;
+    if (!token || !chatId) return sendJson(response, 200, { ok: false, error: "Not configured" });
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+      const data = await res.json();
+      return sendJson(response, 200, { ok: data.ok, bot: data.result });
+    } catch (e) {
+      return sendJson(response, 200, { ok: false, error: e.message });
+    }
+  }
+
   // Instagram Graph API routes
   if (pathname === "/api/ig/auth" && request.method === "GET") {
     const { getAuthUrl } = await import("./lib/ig-api.mjs");
@@ -1795,6 +1818,75 @@ async function route(request, response) {
     const { getReciprocityData } = await import("./lib/ig-api.mjs");
     const data = await getReciprocityData();
     return sendJson(response, 200, data);
+  }
+
+  // Sales summary (placeholder - returns mock data if orders table doesn't exist)
+  if (pathname === "/api/sales/summary" && request.method === "GET") {
+    try {
+      const cfg = dbSql();
+      if (!cfg) throw new Error("DB not configured");
+      const { neon } = await import("@neondatabase/serverless");
+      const sql = neon(cfg.url);
+      
+      // Check if orders table exists
+      const tableCheck = await sql`
+        SELECT EXISTS (
+          SELECT 1 FROM information_schema.tables 
+          WHERE table_schema = 'bunker' AND table_name = 'orders'
+        ) as exists
+      `;
+      
+      if (!tableCheck[0]?.exists) {
+        return sendJson(response, 200, { 
+          source: "mock", 
+          totalRevenue: 0, 
+          byPost: [], 
+          byService: [], 
+          recent: [],
+          message: "Tabla bunker.orders no existe. Ver dashboard para SQL de creación."
+        });
+      }
+      
+      // Real queries would go here
+      const orders = await sql`SELECT * FROM bunker.orders WHERE status = 'approved' ORDER BY approved_at DESC LIMIT 100`;
+      const totalRevenue = orders.reduce((sum, o) => sum + (Number(o.amount_ars) || 0), 0);
+      
+      return sendJson(response, 200, { source: "db", totalRevenue, orders: orders.slice(0, 20) });
+    } catch (e) {
+      return sendJson(response, 200, { source: "error", error: e.message });
+    }
+  }
+
+  // MercadoPago webhook for order tracking
+  if (pathname === "/api/mercadopago/webhook" && request.method === "POST") {
+    try {
+      const body = await readBody(request);
+      const payload = JSON.parse(body);
+      
+      // MP sends: { type: "payment", data: { id: "12345" } }
+      if (payload.type === "payment" && payload.data?.id) {
+        const paymentId = payload.data.id;
+        // Fetch payment details from MP API
+        const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+        if (mpToken) {
+          const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
+            headers: { Authorization: `Bearer ${mpToken}` },
+          });
+          const payment = await mpRes.json();
+          
+          // Extract UTM from external_reference or metadata
+          const utmCampaign = payment.external_reference || payment.metadata?.utm_campaign || "";
+          
+          // TODO: Insert into bunker.orders table
+          console.log("[MP Webhook] Payment:", paymentId, "Status:", payment.status, "Campaign:", utmCampaign);
+        }
+      }
+      
+      return sendJson(response, 200, { received: true });
+    } catch (e) {
+      console.error("[MP Webhook] Error:", e);
+      return sendJson(response, 200, { received: true, error: e.message }); // Always 200 to avoid MP retries
+    }
   }
 
   // PWA: manifest + service worker en la raíz (scope /), assets bajo /pwa/ y /shared/
