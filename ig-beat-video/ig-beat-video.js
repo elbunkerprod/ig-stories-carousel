@@ -46,7 +46,7 @@ const ASPECTS = {
     // Info: meta + bio ARRIBA (juntos), título ABAJO del botón de pausa.
     // El botón fijo ocupa y 843-983 (centro 913, r 70) y no se mueve.
     metaTop: 736,
-    titleTop: 1008,
+    titleTop: 1002,
     infoTop: 748,
     titleSize: 56,
     titleMin: 36,
@@ -59,7 +59,7 @@ const ASPECTS = {
     // Waveform y timeline (angostas: no pisan la columna de acciones de IG)
     // Aire suficiente para que el círculo play/pause quepa entre la bio y
     // el waveform sin pisar ninguno (bio termina ~983 dinámico).
-    waveTop: 1160,
+    waveTop: 1180,
     waveHeight: 44,
     waveBars: 72,
     waveGap: 3,
@@ -71,7 +71,7 @@ const ASPECTS = {
     waveMarginRight: 80,
     waveSafeRight: 930,
     // Progress bar
-    progressTop: 1248,
+    progressTop: 1268,
     progressHeight: 6,
     // Time labels (se alinean a los extremos reales de la barra)
     timeSize: 18,
