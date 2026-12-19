@@ -1,7 +1,6 @@
 ﻿// <ig-calendar>: calendario comercial de El Búnker. Sin dependencias.
 import { SERVICIOS as SERVICIOS_LOCAL, formatearPrecio } from '../ig-story/services.config.js';
-import { SERVICE_IMAGES } from '../ig-story/ig-story.js';
-import { IgStoryComposer } from '../ig-story/ig-story.js';
+import { SERVICE_IMAGES, IgStoryComposer } from '../ig-story/ig-story.js';
 
 const KEY = 'ig-calendar:v1';
 const PENDING = 'ig-calendar:pending';
@@ -72,40 +71,107 @@ export async function cargarServiciosDelBunker() {
   return 'config';
 }
 
-// [mes-día, título, texto, servicio, días de anticipo]
+// [mes-día, título, texto, servicio, días de anticipo, template, variante]
+// template: 'editorial' | 'servicio-precio' | 'canciones-grid' | 'impacto' | 'minimal'
+// variante: 'cuota' | 'total' | 'promo3x2'
 const FECHAS = [
-  ['01-23', 'Día Nacional del Músico', 'Feliz día a quienes hacen música.'],
-  ['02-12', 'San Valentín', 'Regalá una canción.'],
-  ['03-08', 'Vuelta a la facu', 'Estudiantes: una revisión extra en tu mezcla.', 'mezcla-y-master-grabacion'],
-  ['05-10', 'Hot Sale', 'Hot Sale en el estudio.', PACK, 7],
-  ['06-18', 'Día del Padre', 'Regalá una gift card de grabación.'],
-  ['06-30', 'Promo aguinaldo', 'Hasta el 7 de julio.', 'pack-completo'],
-  ['07-20', 'Día del Amigo', 'Vengan de a dos.', PACK, 5],
-  ['09-21', 'Día del Estudiante', 'Feliz primavera.'],
-  ['10-15', 'Día de la Madre', 'Regalá una canción dedicada.', 'pack-completo', 14],
-  ['11-01', 'Cyber Week', 'Cyber Week en el estudio.', PACK, 7],
-  ['11-26', 'Black Friday', 'Solo hoy.', 'mezcla', 3],
-  ['12-18', 'Gift cards de fin de año', 'Hasta el 24.', PACK],
-  ['12-27', 'Gracias', 'Gracias por confiar este año.'],
+  // ENERO
+  ['01-03', 'Beat de la semana #1', 'Trap melódico. Armonías abiertas, 808s redondos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-10', 'Beat de la semana #2', 'Drill oscuro. 808s pesados, licencia disponible.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-17', 'AGENDA ABIERTA', 'Abrimos agenda de enero. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['01-24', 'Beat de la semana #3', 'Reggaetón pop. Melodía pegadiza, ideal vocalistas.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['01-31', 'AGENDA ABIERTA', 'Cerramos enero. Últimos cupos del mes.', '', 0, 'servicio-precio', 'cuota'],
+
+  // FEBRERO
+  ['02-07', 'Beat de la semana #4', 'Afrobeat moderno. Percusión orgánica, royalty-free.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['02-14', 'Beat de la semana #5', 'R&B contemporáneo. Armonías modernas, drums suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['02-21', 'AGENDA ABIERTA', 'Abrimos agenda de febrero. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['02-28', 'Beat de la semana #6', 'House latino. Groove infeccioso, para DJ sets.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // MARZO
+  ['03-07', 'Beat de la semana #7', 'Jersey club rápido. Alta energía, para reels/TikTok.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['03-14', 'Beat de la semana #8', 'Lo-fi chill. Samples de jazz, para estudiar/trabajar.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['03-21', 'AGENDA ABIERTA', 'Abrimos agenda de marzo. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['03-28', 'Beat de la semana #9', 'Phonk agresivo. Cowbells, estilo Memphis.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // ABRIL
+  ['04-04', 'Beat de la semana #10', 'UK garage revival. 2-step drums, vocal chops.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['04-11', 'Beat de la semana #11', 'Trap sinfónico. Orquesta, épico para intros.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['04-18', 'AGENDA ABIERTA', 'Abrimos agenda de abril. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['04-25', 'Beat de la semana #12', 'Pop punk moderno. Guitarras distorsionadas + 808s.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // MAYO
+  ['05-02', 'Beat de la semana #13', 'Drill melancólico. Piano triste, hi-hats rápidos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-09', 'Beat de la semana #14', 'Afro-house. Cantos en yoruba, espiritual.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-16', 'AGENDA ABIERTA', 'Abrimos agenda de mayo. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['05-23', 'Beat de la semana #15', 'Reggaetón old school. Nostalgia 2000s pura.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['05-30', 'Beat de la semana #16', 'Hyperpop glitch. Vocales pitchadas, síntesis caótica.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // JUNIO
+  ['06-06', 'Beat de la semana #17', 'Boom bap clásico. Jazz sampleado, drums crudos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['06-13', 'Beat de la semana #18', 'Future bass emotivo. Supersaws, vocal chops.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['06-20', 'AGENDA ABIERTA', 'Abrimos agenda de junio. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['06-27', 'Beat de la semana #19', 'Latin trap dembow. Flow automático.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // JULIO
+  ['07-04', 'Beat de la semana #20', 'Synthwave retro. Arpegiadores, gated reverb.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['07-11', 'Beat de la semana #21', 'Drill UK. Flows veloces, estilo Central Cee.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['07-18', 'AGENDA ABIERTA', 'Abrimos agenda de julio. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['07-25', 'Beat de la semana #22', 'Ambient cinemático. Texturas para scores.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // AGOSTO
+  ['08-01', 'Beat de la semana #23', 'Trap soul. Melodía emotiva, drums minimal.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['08-08', 'Beat de la semana #24', 'Dancehall moderno. Riddim contagioso.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['08-15', 'AGENDA ABIERTA', 'Abrimos agenda de agosto. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['08-22', 'Beat de la semana #25', 'Jersey club 2.0. Vocal stabs, kicks pesados.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['08-29', 'Beat de la semana #26', 'Lo-fi hip hop. Vinyl crackle, dusty drums.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // SEPTIEMBRE
+  ['09-05', 'Beat de la semana #27', 'Phonk brasileño. Baile funk + trap.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['09-12', 'Beat de la semana #28', 'R&B alternativo. Harmónicas, grooves sueltos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['09-19', 'AGENDA ABIERTA', 'Abrimos agenda de septiembre. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['09-26', 'Beat de la semana #29', 'Corridos tumbados. Guitarras acústicas + 808s.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // OCTUBRE
+  ['10-03', 'Beat de la semana #30', 'Dark trap. Sintetizadores oscuros, sub-bass profundo.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['10-10', 'Beat de la semana #31', 'Afrobeat fusión. Amapiano log drums.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['10-17', 'AGENDA ABIERTA', 'Abrimos agenda de octubre. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['10-24', 'Beat de la semana #32', 'Dark trap. Atmósfera densa, sub-bass.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['10-31', 'Beat de la semana #31', 'Trap experimental. Diseño sonoro abstracto.', 'beat-personalizado', 0, 'impacto', 'cuota'],
+
+  // NOVIEMBRE
+  ['11-07', 'Beat de la semana #33', 'Indie pop. Guitarras jangly, baterías suaves.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['11-14', 'Beat de la semana #34', 'Melodic techno. Arpegios hipnóticos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['11-21', 'AGENDA ABIERTA', 'Abrimos agenda de noviembre. Cupos limitados.', '', 0, 'servicio-precio', 'cuota'],
+  ['11-28', 'Beat de la semana #35', 'Trap melódico invernal. Pads cálidos, 808s controlados.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+
+  // DICIEMBRE
+  ['12-05', 'Beat de la semana #36', 'Trap minimalista. Espacio negativo, hi-hats precisos.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['12-12', 'Beat de la semana #37', 'Trap progresivo. Estructura no lineal, narrativa sonora.', 'beat-personalizado', 0, 'servicio-precio', 'cuota'],
+  ['12-19', 'AGENDA ABIERTA', 'Abrimos agenda de diciembre. Últimos cupos del año.', '', 0, 'servicio-precio', 'cuota'],
+  ['12-24', 'Beat de la semana #38', 'Ambient trap nocturno. Texturas, field recordings.', 'beat-personalizado', 0, 'impacto', 'cuota'],
+  ['12-31', 'Gracias', 'Gracias por confiar este año. ¡Nos vemos en 2026!', '', 0, 'editorial', 'cuota'],
 ];
 
 function generar(year) {
   const out = [];
-  const add = (fecha, titulo, texto, servicio = '', tipo = 'fecha') => out.push({
+  const add = (fecha, titulo, texto, servicio = '', tipo = 'fecha', template = 'editorial', variante = 'cuota') => out.push({
     id: `${fecha}-${titulo}`, scheduled_at: `${fecha}T18:00:00-03:00`, tipo, titulo,
     caption: texto, servicio, off: 0, estado: 'borrador', media_url: '', ig_media_id: null,
+    template, variante,
   });
-  for (const [md, titulo, texto, servicio, antes] of FECHAS) {
-    add(`${year}-${md}`, titulo, texto, servicio);
+  for (const entry of FECHAS) {
+    const [md, titulo, texto, servicio, antes, template, variante] = entry;
+    add(`${year}-${md}`, titulo, texto, servicio, 'fecha', template, variante);
     if (antes) {
       const d = new Date(`${year}-${md}T12:00Z`);
       d.setUTCDate(d.getUTCDate() - antes);
-      add(d.toISOString().slice(0, 10), `Anticipo: ${titulo}`, `Se viene ${titulo}.`);
+      add(d.toISOString().slice(0, 10), `Anticipo: ${titulo}`, `Se viene ${titulo}.`, servicio, 'anticipo', template, variante);
     }
   }
   for (let m = 1; m <= 12; m++) {
     const dia = m === 11 ? '05' : '01';
-    add(`${year}-${String(m).padStart(2, '0')}-${dia}`, 'Agenda abierta', 'Abrimos la agenda del mes.', PACK, 'agenda');
+    add(`${year}-${String(m).padStart(2, '0')}-${dia}`, 'Agenda abierta', 'Abrimos la agenda del mes.', PACK, 'agenda', 'servicio-precio', 'cuota');
   }
   return out;
 }
@@ -148,6 +214,7 @@ export const VARIANTES = {
 export function plantillaDe(post) {
   const p = precioDe(post);
   const v = post.variante || 'cuota';
+  const tpl = post.template || 'editorial';
   const svc = SERVICIOS.find((x) => x.id === post.servicio);
   const base = svc?.template;
   // Pack: el desglose itemizado es el argumento de venta; va como features + línea de ahorro.
@@ -158,8 +225,8 @@ export function plantillaDe(post) {
     : '';
   // Sin precio: editorial simple. Con precio: el servicio es el protagonista y el precio va abajo.
   const out = { headline: post.titulo, subline: post.caption, eyebrow: post.caption, cta: base?.cta || 'Reservá tu fecha',
-    promo: false, promoText: '', template: 'editorial', mode: v, precio: null, precioLine: '', keyword: base?.keyword || svc?.keyword || 'INFO',
-    bonoIncluido: v === 'bono', beatsCatalog: Boolean(svc?.beatsCatalog),
+    promo: false, promoText: '', template: tpl, mode: v, precio: null, precioLine: '', keyword: base?.keyword || svc?.keyword || 'INFO',
+    beatsCatalog: Boolean(svc?.beatsCatalog),
     features: Array.isArray(svc?.desglose)
       ? svc.desglose.map((d) => `${d.servicio} — ${formatearPrecio(d.precio)}`)
       : (Array.isArray(svc?.caracteristicas) ? svc.caracteristicas : []).slice(0, 4),
@@ -169,18 +236,21 @@ export function plantillaDe(post) {
     useServiceImage: true };
   if (!p) return out;
   const legal = `Efectivo ${p.contado} · ${p.cuotas} cuotas de ${p.cuota} · Total ${p.total} · CFTEA ${p.cft}%`;
-  out.template = 'servicio-precio';
-  out.headline = p.servicio;
-  out.cta = base?.cta || out.cta;
-  out.keyword = base?.keyword || svc?.keyword || (post.servicio === 'pack-completo' ? 'PACK' : 'INFO');
-  out.ctaText = svc?.template?.ctaText || '';
-  out.precio = {
-    cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado,
-    antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct, cft: p.cft,
-    porSeparado: totalIndividual ? formatearPrecio(totalIndividual) : '',
-    ahorroIndividual: totalIndividual ? formatearPrecio(ahorroPack) : '',
-    ahorroIndividualPct: totalIndividual ? (svc?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
-  };
+  // Respect the template from post (editorial, servicio-precio, canciones-grid, impacto, minimal)
+  out.template = tpl;
+  if (tpl === 'servicio-precio') {
+    out.headline = p.servicio;
+    out.cta = base?.cta || out.cta;
+    out.keyword = base?.keyword || svc?.keyword || (post.servicio === 'pack-completo' ? 'PACK' : 'INFO');
+    out.ctaText = svc?.template?.ctaText || '';
+    out.precio = {
+      cuota: p.cuota, cuotas: p.cuotas, totalCuotas: p.total, contado: p.contado,
+      antes: p.antes, ahorro: p.ahorro, ahorroPct: p.ahorroPct, cft: p.cft,
+      porSeparado: totalIndividual ? formatearPrecio(totalIndividual) : '',
+      ahorroIndividual: totalIndividual ? formatearPrecio(ahorroPack) : '',
+      ahorroIndividualPct: totalIndividual ? (svc?.ahorroVsIndividualPct || Math.round((ahorroPack / totalIndividual) * 100)) : 0,
+    };
+  }
   if (v === 'promo3x2') {
     const promo = svc?.promo3x2 || { horas: 3, precio: 45000, precioSinPromo: 67500, ahorro: 22500, ahorroPct: 33.3 };
     const k = 1 - (post.off || 0) / 100;
@@ -207,12 +277,6 @@ export function plantillaDe(post) {
     out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
     out.promo = false;
     out.promoText = 'PRECIO TOTAL';
-  } else if (v === 'promo3x2') {
-    out.mode = 'promo3x2';
-    out.precioLine = p.total;
-    out.subline = [post.caption, packLine, legal].filter(Boolean).join(' · ');
-    out.promo = true;
-    out.promoText = '3×2 · 3 HORAS';
   } else {
     // cuota (default)
     out.mode = 'cuota';
@@ -267,6 +331,11 @@ textarea{width:100%;box-sizing:border-box}
 .dia .puntos{position:absolute;bottom:6px;left:6px;right:6px;display:flex;gap:3px;flex-wrap:wrap;align-items:center}
 .punto{width:7px;height:7px;border-radius:50%;background:#ec4899}
 .punto.agenda{background:#5AA9FF}
+.punto.grid{background:#34d399}        /* canciones-grid: verde */
+.punto.impact{background:#f87171}       /* impacto: rojo */
+.punto.editorial{background:#a855f7}    /* editorial: púrpura */
+.punto.minimal{background:#fbbf24}      /* minimal: ámbar */
+.punto.agenda{background:#5AA9FF}       /* agenda: azul */
 .punto.mas{width:auto;height:auto;border-radius:6px;background:transparent;font-size:10px;color:#ec4899;font-weight:700}
 .overlay{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity .25s ease;overflow:hidden}
 .overlay.visible{opacity:1}
@@ -293,11 +362,23 @@ class IgCalendar extends HTMLElement {
     if (this.shadowRoot) return;
     this.attachShadow({ mode: 'open' });
     const hoy = new Date();
-    this.year = Number(this.getAttribute('year')) || (hoy.getMonth() === 11 ? hoy.getFullYear() + 1 : hoy.getFullYear());
-    this.mes = 0;
+    // Si estamos en diciembre, empezar en diciembre del año actual (no enero del próximo)
+    // Si el atributo year está forzado, respetarlo
+    const attrYear = Number(this.getAttribute('year'));
+    if (attrYear) {
+      this.year = attrYear;
+      this.mes = 0;
+    } else if (hoy.getMonth() === 11) {
+      // Diciembre: mostrar diciembre del año actual
+      this.year = hoy.getFullYear();
+      this.mes = 11;
+    } else {
+      this.year = hoy.getFullYear();
+      this.mes = hoy.getMonth(); // Empezar en el mes actual
+    }
     this.vista = 'mes'; // 'mes' = vista general (grilla) · 'lista' = tarjetas
     try { this.edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { this.edits = {}; }
-    this.render();
+    this.render(); // fire and forget - async render
     // Avisos del día (una vez por día): al conectar y cuando llegan los servicios
     this._avisarHoy();
     // Precios reales de la BD: re-renderiza cuando llegan
@@ -333,12 +414,17 @@ class IgCalendar extends HTMLElement {
     const events = this.getCustomEvents();
     events.push(event);
     this.saveCustomEvents(events);
+    const overlay = this.shadowRoot?.querySelector('.overlay');
+    if (overlay) overlay.remove();
     this.render();
   }
 
   removeCustomEvent(id) {
     const events = this.getCustomEvents().filter((e) => e.id !== id);
     this.saveCustomEvents(events);
+    // Si se elimina desde el overlay del día, cerrarlo para no re-adjuntar una tarjeta vieja.
+    const overlay = this.shadowRoot?.querySelector('.overlay');
+    if (overlay) overlay.remove();
     this.render();
   }
 
@@ -467,52 +553,297 @@ class IgCalendar extends HTMLElement {
     }
   }
 
+  _toast(msg, isError = false) {
+    const el = document.createElement('div');
+    el.textContent = msg;
+    el.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:9999;padding:12px 20px;border-radius:10px;font-size:13px;font-weight:600;color:#fff;background:${isError ? '#f87171' : '#34d399'};box-shadow:0 8px 24px rgba(0,0,0,.5);animation:slideIn .2s ease`;
+    document.body.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; el.style.transition = '.2s'; setTimeout(() => el.remove(), 200); }, 2000);
+  }
+
+  // Card for list view - uses REAL offscreen story preview
+  async _crearTarjetaLista(post) {
+    const vista = plantillaDe(post);
+    const isCustom = post.id?.startsWith('custom-') || this.getCustomEvents().some((e) => e.id === post.id);
+    const cambiar = (patch) => { this.set_(post.id, patch); this.render(); };
+    const precio = precioDe(post);
+
+    // Template icon/color
+    const templateIcons = {
+      'servicio-precio': '💜',
+      'editorial': '🟣',
+      'canciones-grid': '🟢',
+      'impacto': '🔴',
+      'minimal': '🟠',
+      'agenda': '🔵',
+    };
+    const templateLabels = {
+      'servicio-precio': 'Servicio + Precio',
+      'editorial': 'Editorial',
+      'canciones-grid': 'Grid Canciones',
+      'impacto': 'Impacto',
+      'minimal': 'Minimal',
+      'agenda': 'Agenda',
+    };
+    const tplIcon = templateIcons[vista.template] || '📄';
+    const tplLabel = templateLabels[vista.template] || vista.template;
+
+    // Quick actions
+    const copyCTA = () => {
+      const txt = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
+      navigator.clipboard.writeText(txt)
+        .then(() => this._toast('CTA copiado'))
+        .catch(() => this._toast('Error copiando', true));
+    };
+
+    const actions = [
+      h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(post) }),
+      h('button', { textContent: '📝 CTA', onclick: copyCTA, title: 'Copiar texto CTA' }),
+    ];
+
+    if (isCustom) {
+      actions.push(h('button', {
+        textContent: '🗑 Eliminar',
+        style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
+        onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(post.id); }
+      }));
+    }
+
+    // Create placeholder for real preview
+    const previewContainerId = `preview-container-${post.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
+    let previewDataURL = '';
+    let previewError = false;
+
+    // Generate REAL story preview using ig-story-composer offscreen (async)
+    const loadRealPreview = async () => {
+      try {
+        previewDataURL = await IgStoryComposer.renderOffscreenDataURL(vista, {
+          width: 1080,
+          ratio: vista.ratio || '9:16'
+        });
+        previewError = false;
+      } catch (e) {
+        console.error('[Calendar] List preview render failed:', e);
+        previewError = true;
+      }
+      // Update the preview container
+      const container = this.shadowRoot?.querySelector(`#${previewContainerId}`);
+      if (container) {
+        container.innerHTML = '';
+        if (previewDataURL) {
+          container.appendChild(h('img', {
+            src: previewDataURL,
+            alt: `Preview real de ${post.titulo}`,
+            style: 'border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.5);background:#090909;border:1px solid #222;max-width:100%;width:100%;height:auto;aspect-ratio:9/16;object-fit:cover'
+          }));
+        } else {
+          container.appendChild(h('div', {
+            style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px',
+            textContent: previewError ? 'Error generando preview' : 'Generando preview...'
+          }));
+        }
+        // Update label
+        const label = container.nextElementSibling;
+        if (label) {
+          label.textContent = previewDataURL ? '✨ Preview real (1080×1920)' : '⚠ Preview no disponible';
+          label.textContent += ' · ' + tplIcon + ' ' + tplLabel + ' · ' + (vista.mode || vista.template);
+        }
+      }
+    };
+
+    // Start loading preview immediately (don't await)
+    loadRealPreview();
+
+    // Initial preview container (will be replaced by loadRealPreview)
+    const previewContainer = h('div', {
+      id: previewContainerId,
+      style: 'margin-bottom:12px;text-align:center'
+    }, h('div', {
+      style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px',
+      textContent: 'Generando preview real...'
+    }));
+
+    const previewLabel = h('div', {
+      style: 'margin-top:6px;font-size:11px;color:#666'
+    }, '⏳ Cargando preview real...');
+
+    // Build the article
+    const article = h('article', { className: post.tipo },
+      h('strong', { textContent: post.titulo }),
+
+      // REAL STORY PREVIEW - using offscreen rendered image
+      previewContainer,
+      previewLabel,
+
+      // Quick CTA copy
+      h('div', { style: 'margin-bottom:8px;padding:8px 12px;background:rgba(236,72,153,.1);border-radius:6px;border:1px solid rgba(236,72,153,.3);font-size:12px;color:#ec4899;font-weight:600;display:flex;align-items:center;gap:8px' },
+        h('span', { style: 'flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
+          (vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`).slice(0, 50)
+        ),
+        h('button', { textContent: '📋', onclick: copyCTA, style: 'padding:2px 8px;font-size:11px;background:#1a1a1a;border:1px solid #333;border-radius:4px;cursor:pointer', title: 'Copiar CTA' })
+      ),
+
+      // EDIT FORM
+      h('div', { className: 'row' },
+        h('input', { type: 'datetime-local', ariaLabel: 'Fecha', value: post.scheduled_at.slice(0, 16),
+          onchange: (e) => e.target.value && cambiar({ scheduled_at: `${e.target.value}:00-03:00` }) }),
+        h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
+          h('option', { value: '', textContent: 'Sin precio' }),
+          ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre }))),
+        h('input', { type: 'number', min: 0, max: 90, value: post.off, ariaLabel: '% de descuento',
+          onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
+        h('span', { textContent: '% off' })),
+      h('textarea', { rows: 2, value: post.caption, ariaLabel: 'Texto', onchange: (e) => this.set_(post.id, { caption: e.target.value }) }),
+      h('div', { className: 'row' },
+        h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
+          ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent }))),
+        isCustom && post.plantillaGuardada ? h('span', { className: 'precio', style: 'font-size:11px;color:#5AA9FF', textContent: '💾 Plantilla guardada' }) : ''),
+      h('div', { className: 'precio' }, h('b', { textContent: vista.headline }), h('div', { textContent: vista.subline })),
+      h('div', { className: 'row' },
+        h('label', {}, 'Consultas ', h('input', { type: 'number', min: 0, value: post.consultas || 0, onchange: (e) => cambiar({ consultas: Number(e.target.value) || 0 }) })),
+        h('label', {}, 'Ventas ', h('input', { type: 'number', min: 0, value: post.ventas || 0, onchange: (e) => cambiar({ ventas: Number(e.target.value) || 0 }) }))),
+      h('div', { className: 'row' }, ...actions)
+    );
+
+    // Set select values after creation
+    const serviceSelect = article.querySelector('select[aria-label="Servicio"]');
+    if (serviceSelect) serviceSelect.value = post.servicio || '';
+
+    const varianteSelect = article.querySelector('select[aria-label="Variante"]');
+    if (varianteSelect) varianteSelect.value = post.variante || 'cuota';
+
+    return article;
+  }
+
+  // Synchronous card for backward compatibility - now uses async preview loading
   card(p) {
-    const isCustom = p.tipo === 'custom';
+    // Return a placeholder article that will be replaced by async version
+    // This is a temporary fallback - the list view should use _crearTarjetaLista
+    const vista = plantillaDe(p);
+    const isCustom = p.id?.startsWith('custom-') || this.getCustomEvents().some((e) => e.id === p.id);
     const cambiar = (patch) => { this.set_(p.id, patch); this.render(); };
     const precio = precioDe(p);
-    const select = h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
-      h('option', { value: '', textContent: 'Sin precio' }),
-      ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre })));
-    select.value = p.servicio;
-    const variante = h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
-      ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent })));
-    variante.value = p.variante || 'cuota';
-    const numero = (campo, texto) => h('label', {}, `${texto} `, h('input', { type: 'number', min: 0, value: p[campo] || 0,
-      onchange: (e) => cambiar({ [campo]: Number(e.target.value) || 0 }) }));
-    const vista = plantillaDe(p);
-    
+
+    const templateIcons = {
+      'servicio-precio': '💜',
+      'editorial': '🟣',
+      'canciones-grid': '🟢',
+      'impacto': '🔴',
+      'minimal': '🟠',
+      'agenda': '🔵',
+    };
+    const templateLabels = {
+      'servicio-precio': 'Servicio + Precio',
+      'editorial': 'Editorial',
+      'canciones-grid': 'Grid Canciones',
+      'impacto': 'Impacto',
+      'minimal': 'Minimal',
+      'agenda': 'Agenda',
+    };
+    const tplIcon = templateIcons[vista.template] || '📄';
+    const tplLabel = templateLabels[vista.template] || vista.template;
+
+    const copyCTA = () => {
+      const txt = vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`;
+      navigator.clipboard.writeText(txt)
+        .then(() => this._toast('CTA copiado'))
+        .catch(() => this._toast('Error copiando', true));
+    };
+
     const actions = [
       h('button', { className: 'main', textContent: 'Abrir en plantilla', onclick: () => this.abrir(p) }),
-      h('button', { textContent: '⬇ Plantilla', onclick: () => this.descargarPlantilla(p) }),
+      h('button', { textContent: '📝 CTA', onclick: copyCTA, title: 'Copiar texto CTA' }),
     ];
-    
+
     if (isCustom) {
-      actions.push(h('button', { 
-        textContent: '🗑 Eliminar', 
+      actions.push(h('button', {
+        textContent: '🗑 Eliminar',
         style: 'background:#2a0a0a;border-color:#f87171;color:#f87171',
         onclick: () => { if (confirm('Eliminar este evento personalizado?')) this.removeCustomEvent(p.id); }
       }));
     }
-    
+
+    // Placeholder for real preview (will load async) - COLLAPSED by default
+    const previewContainerId = `preview-${p.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
+    const previewContainer = h('details', { style: 'margin-bottom:12px;text-align:center' },
+      h('summary', { style: 'cursor:pointer;padding:8px 12px;background:rgba(236,72,153,.1);border:1px solid rgba(236,72,153,.3);border-radius:6px;font-size:11px;color:#ec4899;font-weight:600;display:flex;align-items:center;gap:8px;justify-content:center' },
+        h('span', { style: 'font-size:14px' }, '👁️'),
+        ' Ver preview real (click para expandir)'
+      ),
+      h('div', { style: 'margin-top:8px;text-align:center' },
+        h('div', {
+          id: previewContainerId,
+          style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px;max-width:100%'
+        }, 'Generando preview real...'),
+        h('div', { style: 'margin-top:6px;font-size:11px;color:#666' }, '⏳ Cargando preview real...')
+      )
+    );
+
+    // Load real preview async
+    setTimeout(async () => {
+      try {
+        const dataURL = await IgStoryComposer.renderOffscreenDataURL(vista, {
+          width: 1080,
+          ratio: vista.ratio || '9:16'
+        });
+        const container = this.shadowRoot?.querySelector(`#${previewContainerId}`);
+        if (container) {
+          container.innerHTML = '';
+          container.appendChild(h('img', {
+            src: dataURL,
+            alt: `Preview real de ${p.titulo}`,
+            style: 'border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.5);background:#090909;border:1px solid #222;max-width:100%;width:100%;height:auto;aspect-ratio:9/16;object-fit:cover'
+          }));
+          const label = container.nextElementSibling;
+          if (label) {
+            label.textContent = '✨ Preview real (1080×1920) · ' + tplIcon + ' ' + tplLabel + ' · ' + (vista.mode || vista.template);
+          }
+        }
+      } catch (e) {
+        console.error('[Calendar] Preview render failed:', e);
+        const container = this.shadowRoot?.querySelector(`#${previewContainerId}`);
+        if (container) {
+          container.innerHTML = '';
+          container.appendChild(h('div', {
+            style: 'aspect-ratio:9/16;border-radius:8px;background:#090909;border:1px solid #222;display:flex;align-items:center;justify-content:center;color:#f87171;font-size:12px',
+            textContent: 'Error generando preview'
+          }));
+        }
+      }
+    }, 0);
+
     return h('article', { className: p.tipo },
       h('strong', { textContent: p.titulo }),
+      previewContainer,
+      h('div', { style: 'margin-bottom:8px;padding:8px 12px;background:rgba(236,72,153,.1);border-radius:6px;border:1px solid rgba(236,72,153,.3);font-size:12px;color:#ec4899;font-weight:600;display:flex;align-items:center;gap:8px' },
+        h('span', { style: 'flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
+          (vista.ctaText || vista.cta || `Mandá "${vista.keyword || 'INFO'}" por DM`).slice(0, 50)
+        ),
+        h('button', { textContent: '📋', onclick: copyCTA, style: 'padding:2px 8px;font-size:11px;background:#1a1a1a;border:1px solid #333;border-radius:4px;cursor:pointer', title: 'Copiar CTA' })
+      ),
       h('div', { className: 'row' },
         h('input', { type: 'datetime-local', ariaLabel: 'Fecha', value: p.scheduled_at.slice(0, 16),
           onchange: (e) => e.target.value && cambiar({ scheduled_at: `${e.target.value}:00-03:00` }) }),
-        select,
+        h('select', { ariaLabel: 'Servicio', onchange: (e) => cambiar({ servicio: e.target.value }) },
+          h('option', { value: '', textContent: 'Sin precio' }),
+          ...SERVICIOS.map((s) => h('option', { value: s.id, textContent: s.nombre }))),
         h('input', { type: 'number', min: 0, max: 90, value: p.off, ariaLabel: '% de descuento',
           onchange: (e) => cambiar({ off: Math.min(90, Math.max(0, Number(e.target.value) || 0)) }) }),
         h('span', { textContent: '% off' })),
       h('textarea', { rows: 2, value: p.caption, ariaLabel: 'Texto', onchange: (e) => this.set_(p.id, { caption: e.target.value }) }),
-      h('div', { className: 'row' }, variante,
+      h('div', { className: 'row' },
+        h('select', { ariaLabel: 'Variante', onchange: (e) => cambiar({ variante: e.target.value }) },
+          ...Object.entries(VARIANTES).map(([value, textContent]) => h('option', { value, textContent }))),
         isCustom && p.plantillaGuardada ? h('span', { className: 'precio', style: 'font-size:11px;color:#5AA9FF', textContent: '💾 Plantilla guardada' }) : ''),
       precio ? h('div', { className: 'precio' }, h('b', { textContent: vista.headline }), h('div', { textContent: vista.subline })) : '',
-      h('div', { className: 'row' }, numero('consultas', 'Consultas'), numero('ventas', 'Ventas')),
-      h('div', { className: 'row' }, ...actions));
+      h('div', { className: 'row' },
+        h('label', {}, 'Consultas ', h('input', { type: 'number', min: 0, value: p.consultas || 0, onchange: (e) => cambiar({ consultas: Number(e.target.value) || 0 }) })),
+        h('label', {}, 'Ventas ', h('input', { type: 'number', min: 0, value: p.ventas || 0, onchange: (e) => cambiar({ ventas: Number(e.target.value) || 0 }) }))),
+      h('div', { className: 'row' }, ...actions)
+    );
   }
 
-  render() {
+  async render() {
     const mm = `${this.year}-${String(this.mes + 1).padStart(2, '0')}`;
     const nombre = new Date(this.year, this.mes, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
     const mover = (n) => { this.mes = (this.mes + n + 12) % 12; this.render(); };
@@ -531,9 +862,16 @@ class IgCalendar extends HTMLElement {
       h('button', { textContent: 'Lista', className: this.vista === 'lista' ? 'active' : '', onclick: () => { this.vista = 'lista'; this.render(); } }));
     // Preservar el overlay abierto (morph) entre re-renders
     const overlayPrevio = this.shadowRoot.querySelector('.overlay');
-    const contenido = this.vista === 'mes'
-      ? [this._gridMes(mm)]
-      : this.posts.filter((p) => p.scheduled_at.startsWith(mm)).map((p) => this.card(p));
+    
+    let contenido;
+    if (this.vista === 'mes') {
+      contenido = [this._gridMes(mm)];
+    } else {
+      // List view: use async _crearTarjetaLista for REAL previews
+      const postsDelMes = this.posts.filter((p) => p.scheduled_at.startsWith(mm));
+      contenido = await Promise.all(postsDelMes.map((p) => this._crearTarjetaLista(p)));
+    }
+    
     this.shadowRoot.replaceChildren(
       h('style', { textContent: CSS }),
       h('header', {},
@@ -579,7 +917,15 @@ class IgCalendar extends HTMLElement {
       if (evs.length) {
         const puntos = h('div', { className: 'puntos' });
         for (const ev of evs.slice(0, 4)) {
-          puntos.appendChild(h('span', { className: `punto${ev.tipo === 'agenda' ? ' agenda' : ''}` }));
+          // Color del punto según template
+          const templateColor = 
+            ev.template === 'servicio-precio' ? '' :  // rosa/default
+            ev.template === 'canciones-grid' ? ' grid' :
+            ev.template === 'impacto' ? ' impact' :
+            ev.template === 'editorial' ? ' editorial' :
+            ev.template === 'minimal' ? ' minimal' : '';
+          const tipoClass = ev.tipo === 'agenda' ? ' agenda' : '';
+          puntos.appendChild(h('span', { className: `punto${templateColor}${tipoClass}` }));
         }
         if (evs.length > 4) puntos.appendChild(h('span', { className: 'punto mas', textContent: `+${evs.length - 4}` }));
         cell.appendChild(puntos);
@@ -594,7 +940,7 @@ class IgCalendar extends HTMLElement {
   // Crear tarjeta con preview REAL usando ig-story-composer offscreen
   async _crearTarjetaConPreviewReal(post) {
     const vista = plantillaDe(post);
-    const isCustom = post.tipo === 'custom';
+    const isCustom = post.id?.startsWith('custom-') || this.getCustomEvents().some((e) => e.id === post.id);
     const cambiar = (patch) => { this.set_(post.id, patch); this.render(); };
 
     // Template icon/color

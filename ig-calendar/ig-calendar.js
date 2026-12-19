@@ -414,12 +414,17 @@ class IgCalendar extends HTMLElement {
     const events = this.getCustomEvents();
     events.push(event);
     this.saveCustomEvents(events);
+    const overlay = this.shadowRoot?.querySelector('.overlay');
+    if (overlay) overlay.remove();
     this.render();
   }
 
   removeCustomEvent(id) {
     const events = this.getCustomEvents().filter((e) => e.id !== id);
     this.saveCustomEvents(events);
+    // Si se elimina desde el overlay del día, cerrarlo para no re-adjuntar una tarjeta vieja.
+    const overlay = this.shadowRoot?.querySelector('.overlay');
+    if (overlay) overlay.remove();
     this.render();
   }
 
@@ -559,7 +564,7 @@ class IgCalendar extends HTMLElement {
   // Card for list view - uses REAL offscreen story preview
   async _crearTarjetaLista(post) {
     const vista = plantillaDe(post);
-    const isCustom = post.tipo === 'custom';
+    const isCustom = post.id?.startsWith('custom-') || this.getCustomEvents().some((e) => e.id === post.id);
     const cambiar = (patch) => { this.set_(post.id, patch); this.render(); };
     const precio = precioDe(post);
 
@@ -715,7 +720,7 @@ class IgCalendar extends HTMLElement {
     // Return a placeholder article that will be replaced by async version
     // This is a temporary fallback - the list view should use _crearTarjetaLista
     const vista = plantillaDe(p);
-    const isCustom = p.tipo === 'custom';
+    const isCustom = p.id?.startsWith('custom-') || this.getCustomEvents().some((e) => e.id === p.id);
     const cambiar = (patch) => { this.set_(p.id, patch); this.render(); };
     const precio = precioDe(p);
 
@@ -935,7 +940,7 @@ class IgCalendar extends HTMLElement {
   // Crear tarjeta con preview REAL usando ig-story-composer offscreen
   async _crearTarjetaConPreviewReal(post) {
     const vista = plantillaDe(post);
-    const isCustom = post.tipo === 'custom';
+    const isCustom = post.id?.startsWith('custom-') || this.getCustomEvents().some((e) => e.id === post.id);
     const cambiar = (patch) => { this.set_(post.id, patch); this.render(); };
 
     // Template icon/color
