@@ -110,11 +110,12 @@ const ASPECTS = {
     bioTop: 1585,
     bioSize: 20,
     bioOffset: 10,
-    // Botón Mercado Pago (1220..1288) + "Pago seguro" (~1295..1313),
-    // debajo de la waveform/timeline (1116..1197) para que nada pise el play/mute.
-    // checks 1324/1342/1360 => último ~1367 (< safe.bottom 1420).
+    // Botón Mercado Pago (1220..1288) + "Pago seguro" (~1304..1322), solos dentro
+    // de la zona segura (sin checks encima, así no se pisan).
+    // Checks FUERA de la zona segura, arriba de la info (1585):
+    //   centros 1520/1538/1556 => ocupan ~1512..1564.
     // Ancho 600 (centrado) => x 240..840, lejos del chip 2x (x<=180).
-    mpPointsTop: 1324,
+    mpPointsTop: 1520,
     mpPointSize: 15,
     mpPointGap: 18,
     mpTop: 1220,
@@ -191,9 +192,10 @@ const ASPECTS = {
     bioTop: 1258,
     bioSize: 17,
     bioOffset: 10,
-    // mpTop=905 -> botón 905..969; "Pago seguro" ~973..989;
-    // checks 1000/1018/1036 => último ~1043; bio 1258; logo 1290..1322.
-    mpPointsTop: 1000,
+    // mpTop=905 -> botón 905..969; "Pago seguro" ~981..996 (sin checks encima);
+    // checks FUERA de la zona segura, arriba de la info:
+    //   centros 1205/1223/1241 => ocupan ~1198..1248; bio 1258; logo 1290..1322.
+    mpPointsTop: 1205,
     mpPointSize: 13,
     mpPointGap: 18,
     mpTop: 905,
