@@ -904,7 +904,17 @@ export class BeatVideoComposer extends HTMLElement {
     const pt=e=>{const box=this.canvas.getBoundingClientRect(),k=this.canvas.width/box.width;return{x:(e.clientX-box.left)*k,y:(e.clientY-box.top)*k};};
     this.canvas.addEventListener("pointermove",e=>{
       const {x,y}=pt(e);
-      // Arrastre del botón pausa (modo ajuste, desbloqueado)
+      // Arrastre del botón pausa (con o sin modo ajuste; requiere estar desbloqueado)
+      if(this._pausePending){
+        const p=this._pausePending, dx=x-p.sx, dy=y-p.sy;
+        if(!p.moved && Math.hypot(dx,dy)<5) return;
+        p.moved=true;
+        this._dragPause=p;
+        this._pausePending=null;
+        this.canvas.style.cursor="grabbing";
+        this.setPauseOffset(p.ox+dx,p.oy+dy,{save:false});
+        return;
+      }
       if(this._dragPause){
         const d=this._dragPause;
         this.setPauseOffset(d.ox+(x-d.sx),d.oy+(y-d.sy),{save:false});
@@ -914,16 +924,26 @@ export class BeatVideoComposer extends HTMLElement {
         this.canvas.style.cursor=this._hitTestPlay(x,y)?"grab":"crosshair";
         return;
       }
+      // Pista visual: el botón pausa se puede agarrar y arrastrar (si no está bloqueado)
+      const overPause=!this.isPauseLocked()&&!this.recording&&this._hitTestPlay(x,y);
+      if(overPause){this.canvas.style.cursor="grab";}
+      else if(this.canvas.style.cursor==="grab"){this.canvas.style.cursor="";}
       if(!this._infoOpen)return;
       const hover=this._hitTestCopyBtn(x,y);
       if(hover!==this._copyBtnHover){this._copyBtnHover=hover;this._drawPoster();}
     });
     const endPauseDrag=()=>{
+      if(this._pausePending){
+        const p=this._pausePending;this._pausePending=null;
+        this.canvas.style.cursor=this._pauseAdjust&&!this.isPauseLocked()?"crosshair":"";
+        if(!p.moved)this.press("play");
+        return;
+      }
       if(!this._dragPause)return;
       this._dragPause=null;
       const o=this.getPauseOffset();
       this.setPauseOffset(o.dx,o.dy);
-      if(this._pauseAdjust&&!this.isPauseLocked())this.canvas.style.cursor="crosshair";
+      this.canvas.style.cursor=(this._pauseAdjust&&!this.isPauseLocked())?"crosshair":"";
     };
     this.canvas.addEventListener("pointerup",endPauseDrag);
     this.canvas.addEventListener("pointercancel",endPauseDrag);
@@ -944,8 +964,17 @@ export class BeatVideoComposer extends HTMLElement {
       // Check modal/drawer close buttons first
       if(this._infoOpen && this._hitTestInfoClose(x,y)){this._toggleInfo();return;}
       if(this._commentsOpen && this._hitTestCommentsClose(x,y)){this._toggleComments();return;}
-      // Check new controls first
-      if(this._hitTestPlay(x,y)){this.press("play");return;}
+      // Botón pausa: click = play/pausa; mantener y arrastrar = mover (si está desbloqueado)
+      if(this._hitTestPlay(x,y)){
+        if(!this.isPauseLocked()&&!this.recording){
+          const off=this.getPauseOffset();
+          this._pausePending={sx:x,sy:y,ox:off.dx,oy:off.dy,moved:false};
+          try{this.canvas.setPointerCapture(e.pointerId);}catch{}
+          e.preventDefault();
+          return;
+        }
+        this.press("play");return;
+      }
       if(this._hitTestSpeed(x,y)){this.press("fast");return;}
       if(this._hitTestLike(x,y)){this._toggleLike();return;}
       if(this._hitTestComment(x,y)){this._toggleComments();return;}

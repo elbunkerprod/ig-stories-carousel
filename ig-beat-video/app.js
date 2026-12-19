@@ -537,18 +537,81 @@ function bindEvents() {
   $("#recordBtn").addEventListener("click", renderVideo);
   $("#pngBtn").addEventListener("click", () => exportPng());
   $("#coverBtn").addEventListener("click", () => exportPng({ aspect: "4:5" }));
-  $("#simulatorBtn").addEventListener("click", () => {
+  // Previsualizar en Simulador: renderiza el REEL REAL y lo abre en vista móvil.
+  // (Antes mandaba solo la portada y el simulador inventaba una publicación falsa.)
+  let simCache = { sig: "", url: "" };
+  $("#simulatorBtn").addEventListener("click", async () => {
     const comp = $("#composer");
-    if (!comp || !state.beat) return;
+    if (!comp || !state.beat) {
+      setStatus("Elegí un beat antes de previsualizar en el simulador.", "error");
+      return;
+    }
+    if (state.busy) return;
     const beat = state.beat;
-    const cover = beat.coverUrl || beat.coverPath;
-    const params = new URLSearchParams({
-      cover: cover,
-      caption: beat.title,
-      title: beat.title,
-      kind: 'reel',
+    const caption =
+      $("#rcCaption")?.textContent?.trim() || beat.title || "Nuevo contenido de El Búnker";
+    const pauseOff = comp.getPauseOffset ? comp.getPauseOffset() : { dx: 0, dy: 0 };
+    const sig = JSON.stringify({
+      slug: beat.slug,
+      cfg: comp.getConfig ? comp.getConfig() : state.config,
+      pauseOff,
     });
-    window.open(`/simulador/?${params.toString()}`, '_blank');
+    // Abrimos la pestaña ya mismo: tras un await el navegador la bloquearía.
+    const win = window.open("about:blank", "_blank");
+    const openReel = (url) => {
+      const params = new URLSearchParams({
+        mode: "reel",
+        video: url,
+        caption,
+        title: beat.title || "",
+      });
+      const target = `/simulador/?${params.toString()}`;
+      if (win && !win.closed) win.location.href = target;
+      else window.open(target, "_blank");
+    };
+    if (simCache.sig === sig && simCache.url) {
+      openReel(simCache.url);
+      return;
+    }
+    const btn = $("#simulatorBtn");
+    const prevLabel = btn.textContent;
+    btn.disabled = true;
+    state.busy = true;
+    try {
+      if (comp.playing) comp.stop();
+      btn.textContent = "Renderizando reel…";
+      setStatus("Renderizando el reel para el simulador…", "rec");
+      let url = "";
+      if (window.VideoEncoder && window.VideoFrame) {
+        const payload = await comp.renderOffline({
+          onProgress: ({ phase, frame, frames }) => {
+            const labels = {
+              encode: `Frame ${frame ?? 0} / ${frames ?? 0}`,
+              audio: "Armando audio…",
+              server: "Muxando video y audio…",
+              done: "Listo",
+            };
+            setStatus(`Renderizando reel… ${labels[phase] || ""}`.trim(), "rec");
+          },
+        });
+        url = payload?.url || "";
+      } else {
+        // Sin WebCodecs: grabación en tiempo real (WebM) como respaldo para la vista previa
+        const result = await comp.record({});
+        url = URL.createObjectURL(result.blob);
+      }
+      if (!url) throw new Error("No se pudo generar el reel.");
+      simCache = { sig, url };
+      setStatus("Reel listo en el simulador móvil.", "ok");
+      openReel(url);
+    } catch (error) {
+      if (win && !win.closed) win.close();
+      setStatus(`No se pudo abrir el reel en el simulador: ${error.message}`, "error");
+    } finally {
+      state.busy = false;
+      btn.disabled = false;
+      btn.textContent = prevLabel;
+    }
   });
 
   // El control de velocidad "2x" + "MANTENER" vive EN EL CANVAS

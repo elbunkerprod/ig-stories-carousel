@@ -1476,6 +1476,17 @@
         <button class="view-tab" data-view="portada" type="button">Portada</button>
       </div>
 
+      <!-- Ajuste fino del botón pausa para encajarlo con el play nativo de IG -->
+      <div class="pause-adjust" id="pauseAdjust">
+        <span class="pa-title">Pausa · calce con IG</span>
+        <label>X <input id="pauseDxInput" type="number" step="1" value="0" inputmode="numeric" /></label>
+        <label>Y <input id="pauseDyInput" type="number" step="1" value="0" inputmode="numeric" /></label>
+        <button id="pauseAdjustBtn" type="button" title="Arrastrá el botón pausa sobre el preview">Mover en preview</button>
+        <button id="pauseLockBtn" type="button" title="Guarda y bloquea la posición para que no se mueva más">Bloquear</button>
+        <button id="pauseResetBtn" type="button" title="Vuelve a la posición original (0,0)">Reset</button>
+        <span class="pa-state" id="pauseState"></span>
+      </div>
+
       <div class="stage-frame" id="stageFrame">
         <ig-beat-video id="composer"></ig-beat-video>
         <div class="reel-chrome" id="reelChrome" hidden>
@@ -1536,17 +1547,6 @@
         <button id="pngBtn" type="button">PNG del frame</button>
         <button id="coverBtn" type="button">Portada 4:5</button>
         <button id="simulatorBtn" type="button">Previsualizar en Simulador</button>
-      </div>
-
-      <!-- Ajuste fino del botón pausa para encajarlo con el play nativo de IG -->
-      <div class="pause-adjust" id="pauseAdjust">
-        <span class="pa-title">Pausa · calce con IG</span>
-        <label>X <input id="pauseDxInput" type="number" step="1" value="0" inputmode="numeric" /></label>
-        <label>Y <input id="pauseDyInput" type="number" step="1" value="0" inputmode="numeric" /></label>
-        <button id="pauseAdjustBtn" type="button" title="Arrastrá el botón pausa sobre el preview">Mover en preview</button>
-        <button id="pauseLockBtn" type="button" title="Guarda y bloquea la posición para que no se mueva más">Bloquear</button>
-        <button id="pauseResetBtn" type="button" title="Vuelve a la posición original (0,0)">Reset</button>
-        <span class="pa-state" id="pauseState"></span>
       </div>
 
       <!-- Caption para Instagram - copiar y pegar -->
