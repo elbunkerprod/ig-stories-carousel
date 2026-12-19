@@ -595,6 +595,68 @@ function bindEvents() {
       applyConfig();
     });
   }
+
+  // --- Ajuste de posición del botón pausa (calce con el play nativo de IG) ---
+  const pauseDx = $("#pauseDxInput");
+  const pauseDy = $("#pauseDyInput");
+  const pauseAdjustBtn = $("#pauseAdjustBtn");
+  const pauseLockBtn = $("#pauseLockBtn");
+  const pauseResetBtn = $("#pauseResetBtn");
+  const pauseState = $("#pauseState");
+  let pauseAdjustOn = false;
+
+  function syncPauseUI() {
+    if (!composer?.getPauseOffset) return;
+    const off = composer.getPauseOffset();
+    const locked = composer.isPauseLocked();
+    if (document.activeElement !== pauseDx) pauseDx.value = off.dx;
+    if (document.activeElement !== pauseDy) pauseDy.value = off.dy;
+    pauseDx.disabled = locked;
+    pauseDy.disabled = locked;
+    pauseAdjustBtn.disabled = locked;
+    pauseResetBtn.disabled = locked;
+    pauseAdjustBtn.classList.toggle("on", pauseAdjustOn && !locked);
+    pauseAdjustBtn.textContent = pauseAdjustOn && !locked ? "Moviendo… (tocá para salir)" : "Mover en preview";
+    pauseLockBtn.classList.toggle("locked", locked);
+    pauseLockBtn.textContent = locked ? "Bloqueado" : "Bloquear";
+    pauseState.textContent = locked
+      ? "Posición guardada y bloqueada (no se mueve más)."
+      : "Arrastrá el círculo de pausa en el preview o ajustá X/Y. Se guarda solo.";
+  }
+
+  function onPauseInput() {
+    if (!composer || composer.isPauseLocked()) return;
+    const dx = Number(pauseDx.value) || 0;
+    const dy = Number(pauseDy.value) || 0;
+    composer.setPauseOffset(dx, dy);
+  }
+  pauseDx.addEventListener("input", onPauseInput);
+  pauseDy.addEventListener("input", onPauseInput);
+  pauseAdjustBtn.addEventListener("click", () => {
+    if (!composer || composer.isPauseLocked()) return;
+    pauseAdjustOn = !pauseAdjustOn;
+    composer.setPauseAdjust(pauseAdjustOn);
+    syncPauseUI();
+  });
+  pauseLockBtn.addEventListener("click", () => {
+    if (!composer) return;
+    if (composer.isPauseLocked()) {
+      composer.setPauseLocked(false);
+    } else {
+      pauseAdjustOn = false;
+      composer.setPauseAdjust(false);
+      composer.setPauseLocked(true);
+    }
+    syncPauseUI();
+  });
+  pauseResetBtn.addEventListener("click", () => {
+    if (!composer || composer.isPauseLocked()) return;
+    composer.resetPauseOffset();
+    syncPauseUI();
+  });
+  composer.addEventListener("bunker-pause-change", () => syncPauseUI());
+  $("#aspectInput").addEventListener("change", () => syncPauseUI());
+  syncPauseUI();
 }
 
 async function init() {
