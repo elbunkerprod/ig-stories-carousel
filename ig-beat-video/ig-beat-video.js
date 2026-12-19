@@ -400,7 +400,25 @@ export class BeatVideoComposer extends HTMLElement {
     return this;
   }
 
-  _loadImage(url,timeout=8000){return new Promise(r=>{let done=false;const fin=v=>{if(done)return;done=true;r(v);};const tm=setTimeout(()=>fin(null),timeout);const i=new Image();i.crossOrigin="anonymous";i.decoding="async";i.onload=()=>{clearTimeout(tm);fin(i);};i.onerror=()=>{clearTimeout(tm);fin(null);};i.src=url;});}
+  _loadImage(url,timeout=8000){
+    const tryLoad=(crossOrigin)=>new Promise(r=>{
+      let done=false;const fin=v=>{if(done)return;done=true;r(v);};
+      const tm=setTimeout(()=>fin(null),timeout);
+      const i=new Image();
+      if(crossOrigin) i.crossOrigin=crossOrigin;
+      i.decoding="async";
+      i.referrerPolicy="no-referrer";
+      i.onload=()=>{clearTimeout(tm);fin(i);};
+      i.onerror=()=>{clearTimeout(tm);fin(null);};
+      // cache-bust no; keep URL stable
+      i.src=url;
+    });
+    return tryLoad("anonymous").then(img=>{
+      if(img) return img;
+      // Reintento sin CORS (permite mostrar la portada aunque el export quede tainted)
+      return tryLoad(null);
+    });
+  }
 
   // Extrae el color dominante de la imagen (promedio de píxeles en canvas reducido)
   async _extractDominantColor(img){
@@ -777,7 +795,28 @@ export class BeatVideoComposer extends HTMLElement {
 
   async record(o={}){let r=null;await this.start({...o,record:true,onDone:p=>{r=p;o.onDone?.(p);}});if(!r)throw new Error("Record empty");return r;}
 
-  async exportPNG({aspect}={}){const o=this.config.aspect,t=aspect&&ASPECTS[aspect]?aspect:o;if(t!==o){this.config.aspect=t;this._rebuildLayout();this._drawPoster();}try{const b=await new Promise(r=>this.canvas.toBlob(r,"image/png"));if(!b)throw new Error("PNG failed");return{blob:b,aspect:t,width:this.canvas.width,height:this.canvas.height};}finally{if(t!==o){this.config.aspect=o;this._rebuildLayout();this._drawPoster();}}}
+  async exportPNG({aspect}={}){const o=this.config.aspect,t=aspect&&ASPECTS[aspect]?aspect:o;if(t!==o){this.config.aspect=t;this._rebuildLayout();} 
+    // Asegurar que la portada/recursos estén listos antes de capturar el frame
+    if(this._waveformReady) await this._waveformReady.catch(()=>{});
+    if(!this.cover && this.beat?.coverUrl){
+      this.cover = await this._loadImage(this.beat.coverUrl, 10000);
+      if(this.cover){
+        try{this._dominantColor=await this._extractDominantColor(this.cover);}catch{}
+        this._buildBackground();
+      }
+    }
+    this._drawPoster();
+    // Un frame extra por si la imagen se decodificó tarde
+    await new Promise(r=>requestAnimationFrame(()=>r()));
+    this._drawPoster();
+    try{
+      const b=await new Promise(r=>this.canvas.toBlob(r,"image/png"));
+      if(!b)throw new Error("PNG failed (canvas tainted o vacío)");
+      return{blob:b,aspect:t,width:this.canvas.width,height:this.canvas.height};
+    }finally{
+      if(t!==o){this.config.aspect=o;this._rebuildLayout();this._drawPoster();}
+    }
+  }
 
   press(id){
     if(this.recording)return;

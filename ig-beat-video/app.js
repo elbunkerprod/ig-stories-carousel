@@ -441,12 +441,41 @@ async function exportPng({ aspect } = {}) {
       },
     );
 
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error ?? "No se pudo guardar el PNG.");
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error ?? "No se pudo guardar el PNG.");
+    }
 
-    showResult(payload);
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    if (contentType.includes("application/json")) {
+      const payload = await response.json();
+      showResult(payload);
+    } else {
+      // El server devuelve el PNG directo (descarga). Armamos el resultado local.
+      const outBlob = await response.blob();
+      const filename =
+        parseFilename(response.headers.get("content-disposition")) ||
+        `${state.beat.slug}-${used.replace(":", "x")}.png`;
+      const url = URL.createObjectURL(outBlob);
+      showResult({
+        url,
+        filename,
+        format: "png",
+        size: outBlob.size,
+        file: filename,
+        downloadName: filename,
+      });
+      // Disparar descarga automática
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
     setStatus(
-      used === "4:5" ? "Portada 4:5 guardada." : "Frame exportado.",
+      used === "4:5" ? "Portada 4:5 exportada." : "Frame exportado.",
       "ok",
     );
   } catch (error) {
@@ -454,19 +483,28 @@ async function exportPng({ aspect } = {}) {
   }
 }
 
+function parseFilename(disposition) {
+  if (!disposition) return "";
+  const m = /filename\*?=(?:UTF-8''|"?)([^";]+)/i.exec(disposition);
+  if (!m) return "";
+  try { return decodeURIComponent(m[1].replace(/"$/, "")); } catch { return m[1].replace(/"$/, ""); }
+}
+
 function showResult(payload) {
+  const format = String(payload.format || "png").toUpperCase();
   const link = document.createElement("a");
   link.href = payload.url;
-  link.download = payload.filename;
+  link.download = payload.downloadName || payload.filename || "export.png";
   link.className = "download";
-  link.textContent = `Descargar ${payload.format.toUpperCase()}`;
+  link.textContent = `Descargar ${format}`;
 
   const title = document.createElement("p");
   title.className = "result-title";
-  title.textContent = `Video listo · ${formatBytes(payload.size)}`;
+  const label = format === "PNG" ? "Imagen lista" : "Video listo";
+  title.textContent = `${label} · ${formatBytes(payload.size || 0)}`;
 
   const path = document.createElement("code");
-  path.textContent = payload.file;
+  path.textContent = payload.file || payload.filename || "";
 
   resultBox.replaceChildren(title, link, path);
   resultBox.hidden = false;
