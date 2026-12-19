@@ -64,8 +64,9 @@ const ASPECTS = {
     waveHeight: 40,
     waveBars: 72,
     waveGap: 3,
-    // Padding simétrico: x 80..920, libre de la columna de iconos de IG (x>920).
-    waveMarginLeft: 80,
+    // Margen simétrico: izquierda 160 = derecha 160 (extremo derecho en 920,
+    // libre de la columna de iconos de IG que ocupa x 920..1080).
+    waveMarginLeft: 160,
     waveMarginRight: 80,
     waveSafeRight: 920,
     // Progress bar
@@ -148,8 +149,9 @@ const ASPECTS = {
     waveHeight: 30,
     waveBars: 60,
     waveGap: 3,
-    // Padding simétrico: x 80..920, libre de la columna de iconos de IG (x>920).
-    waveMarginLeft: 80,
+    // Margen simétrico: izquierda 160 = derecha 160 (extremo derecho en 920,
+    // libre de la columna de iconos de IG que ocupa x 920..1080).
+    waveMarginLeft: 160,
     waveMarginRight: 80,
     waveSafeRight: 920,
     progressTop: 860,
