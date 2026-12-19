@@ -27,6 +27,69 @@ try {
   config();
 } catch {}
 
+// --- Admin Auth ---
+const ADMIN_SECRET = process.env.ADMIN_SECRET || "cambia-esto-en-produccion";
+const ADMIN_COOKIE_NAME = "bunker_admin";
+
+function checkAdmin(request) {
+  const cookie = request.headers.cookie || "";
+  const match = cookie.match(new RegExp(`${ADMIN_COOKIE_NAME}=([^;]+)`));
+  if (match && match[1] === ADMIN_SECRET) return true;
+  // Also allow via header for API calls
+  const authHeader = request.headers.authorization || "";
+  if (authHeader === `Bearer ${ADMIN_SECRET}`) return true;
+  return false;
+}
+
+function requireAdmin(request, response) {
+  if (!checkAdmin(request)) {
+    response.writeHead(403, { "content-type": "text/html; charset=utf-8" });
+    response.end(`
+      <!doctype html>
+      <html lang="es"><head><meta charset="utf-8"><title>Acceso denegado</title>
+      <style>body{font-family:system-ui;background:#070707;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
+      .box{background:#0d0d0f;padding:40px;border-radius:16px;border:1px solid #333;text-align:center}
+      input{padding:10px 16px;border:1px solid #333;background:#1a1a1a;color:#fff;border-radius:8px;margin-right:8px}
+      button{padding:10px 16px;background:#ec4899;border:none;border-radius:8px;color:#fff;font-weight:600;cursor:pointer}
+      </style></head>
+      <body><div class="box"><h2>🔒 Área de administración</h2><p style="color:#888;margin:16px 0">Requiere autenticación de admin</p>
+      <form method="POST" action="/admin/login">
+        <input type="password" name="secret" placeholder="Secret" autocomplete="current-password" required>
+        <button type="submit">Entrar</button>
+      </form>
+      <p style="color:#666;font-size:12px;margin-top:16px">Configura ADMIN_SECRET en .env</p></div></body></html>
+    `);
+    return false;
+  }
+  return true;
+}
+
+// Login endpoint
+async function handleAdminLogin(request, response, url) {
+  if (request.method !== "POST") return sendError(response, 405, "Method not allowed");
+  const body = await readBody(request);
+  const params = new URLSearchParams(body);
+  const secret = params.get("secret");
+  if (secret === ADMIN_SECRET) {
+    response.writeHead(302, {
+      "set-cookie": `${ADMIN_COOKIE_NAME}=${ADMIN_SECRET}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`,
+      "location": "/dashboard"
+    });
+    return response.end();
+  }
+  response.writeHead(401, { "content-type": "text/html; charset=utf-8" });
+  response.end(`<html><body>Secret incorrecto. <a href="/dashboard">Volver</a></body></html>`);
+}
+
+// Logout endpoint
+async function handleAdminLogout(request, response) {
+  response.writeHead(302, {
+    "set-cookie": `${ADMIN_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
+    "location": "/"
+  });
+  response.end();
+}
+
 // --- Servicios desde Neon DB (con fallback a services.config.js) ---
 let _neonSql = null;
 function dbSql() {
@@ -1332,9 +1395,11 @@ async function handleSaveImage(request, response, url) {
   response.end(body);
 }
 
-function buildNav(current) {
+function buildNav(current, isAdmin = false) {
   let items = "";
   for (const [key, proj] of Object.entries(PROJECTS)) {
+    // Skip admin-only projects for non-admins
+    if ((key === "dashboard" || key === "calendario") && !isAdmin) continue;
     const active = key === current ? ' class="active"' : "";
     items += `<a href="/${key}"${active}>${proj.icon} <span>${proj.short}</span></a>`;
   }
@@ -1343,7 +1408,14 @@ function buildNav(current) {
   return items;
 }
 
-function buildHomePage(navItems) {
+function buildHomePage(navItems, isAdmin = false) {
+  const calendarCard = isAdmin
+    ? `<div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📅</div><h2>Calendario Comercial</h2><p>Planificá promos y fechas clave. Cargá servicios, variantes de precio y abrí la plantilla en historias.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/calendario">Abrir</a></div>`
+    : "";
+  const dashboardCard = isAdmin
+    ? `<div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📊</div><h2>Dashboard</h2><p>Métricas de Instagram, atribución de ventas, campañas y estado de conexiones.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/dashboard">Abrir</a></div>`
+    : "";
+  
   return `<!doctype html>
 <html lang="es-AR">
 <head>
@@ -1387,12 +1459,13 @@ function buildHomePage(navItems) {
   </style>
 </head>
 <body>
-  <header class="topbar"><div class="brand"><strong>El Búnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" data-morph-open="#menuPanel" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${buildNav(null)}</nav></header>
+  <header class="topbar"><div class="brand"><strong>El Búnker</strong><span>Tools</span></div><button class="menu-btn" id="menuBtn" data-morph-open="#menuPanel" aria-label="Menú" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><nav class="menu-panel" id="menuPanel" role="menu">${navItems}</nav></header>
   <main>
     <h1 style="font-size:28px;margin:0 0 8px;">El Búnker Tools</h1>
     <p style="color:var(--light);margin:0 0 40px;">Herramientas para crear contenido de Instagram: Reels, Stories y Feed posts.</p>
     <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:20px;">
-            <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📅</div><h2>Calendario Comercial</h2><p>Planificá promos y fechas clave. Cargá servicios, variantes de precio y abrí la plantilla en historias.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/calendario">Abrir</a></div>
+            ${calendarCard}
+            ${dashboardCard}
             <div style="display:inline-block;width:280px;margin:20px;padding:30px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 22%),#0d0d0f;text-align:left;vertical-align:top;"><div style="font-size:48px;margin-bottom:12px;">📸</div><h2>Simulador Instagram</h2><p>Previsualizá cómo quedan tus posts y reels en la grilla del perfil de @elbunkerprod antes de publicar.</p><a style="display:inline-block;padding:10px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#fafafa;color:#090909;font-weight:700;text-decoration:none;" href="/simulador">Abrir</a></div>
     </div>
   </main>
@@ -1491,9 +1564,18 @@ async function route(request, response) {
     return response.end();
   }
 
-  // Main page with nav
+  // Admin login/logout
+  if (pathname === "/admin/login" && request.method === "POST") {
+    return handleAdminLogin(request, response, url);
+  }
+  if (pathname === "/admin/logout" && request.method === "GET") {
+    return handleAdminLogout(request, response);
+  }
+
+  // Main page with nav - pass admin status for conditional rendering
   if (pathname === "/" || pathname === "/index.html") {
-    return sendHtml(response, buildHomePage(buildNav(null)));
+    const isAdmin = checkAdmin(request);
+    return sendHtml(response, buildHomePage(buildNav(null, isAdmin), isAdmin));
   }
 
   // Favicon (traído de elbunker.com.ar)
@@ -1518,6 +1600,10 @@ async function route(request, response) {
   // Project routes
   for (const [key, proj] of Object.entries(PROJECTS)) {
     if (pathname === `/${key}` || pathname === `/${key}/`) {
+      // Admin check for dashboard and calendario
+      if ((key === "dashboard" || key === "calendario") && !checkAdmin(request)) {
+        return requireAdmin(request, response);
+      }
       const html = await serveProjectIndex(proj, key);
       return sendHtml(response, html);
     }
@@ -1697,6 +1783,7 @@ async function route(request, response) {
   }
 
   if (pathname === "/api/calendar-events" && request.method === "GET") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     return handleCalendarEvents(request, response, url);
   }
   if (pathname === "/api/telegram/send-photo" && request.method === "POST") {
@@ -1750,18 +1837,21 @@ async function route(request, response) {
   }
 
   if (pathname === "/api/ig/status" && request.method === "GET") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     const { getConnectionStatus } = await import("./lib/ig-api.mjs");
     const status = await getConnectionStatus();
     return sendJson(response, 200, status);
   }
 
   if (pathname === "/api/ig/disconnect" && request.method === "POST") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     const { disconnect } = await import("./lib/ig-api.mjs");
     await disconnect();
     return sendJson(response, 200, { ok: true });
   }
 
   if (pathname === "/api/ig/schedule" && request.method === "POST") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     const { schedulePost } = await import("./lib/ig-api.mjs");
     const body = await readBody(request);
     const data = JSON.parse(body);
@@ -1770,12 +1860,14 @@ async function route(request, response) {
   }
 
   if (pathname === "/api/ig/scheduled" && request.method === "GET") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     const { getScheduledPosts } = await import("./lib/ig-api.mjs");
     const posts = await getScheduledPosts();
     return sendJson(response, 200, posts);
   }
 
   if (pathname === "/api/ig/scheduled" && request.method === "DELETE") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     const { cancelScheduledPost } = await import("./lib/ig-api.mjs");
     const id = url.searchParams.get("id");
     if (!id) return sendError(response, 400, "Missing id");
@@ -1807,21 +1899,24 @@ async function route(request, response) {
     return sendJson(response, 200, { received: true, events });
   }
 
-  // Reciprocity endpoints
+  // Reciprocity endpoints (admin only)
   if (pathname === "/api/ig/reciprocity/sync" && request.method === "POST") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     const { syncReciprocity } = await import("./lib/ig-api.mjs");
     const result = await syncReciprocity();
     return sendJson(response, result.ok ? 200 : 500, result);
   }
 
   if (pathname === "/api/ig/reciprocity" && request.method === "GET") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     const { getReciprocityData } = await import("./lib/ig-api.mjs");
     const data = await getReciprocityData();
     return sendJson(response, 200, data);
   }
 
-  // Sales summary - usa tablas reales que existen: posts + services
+  // Sales summary - usa tablas reales que existen: posts + services (admin only)
   if (pathname === "/api/sales/summary" && request.method === "GET") {
+    if (!checkAdmin(request)) return sendError(response, 403, "Admin required");
     try {
       const cfg = dbSql();
       if (!cfg) throw new Error("DB not configured");
