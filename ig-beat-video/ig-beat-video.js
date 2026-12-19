@@ -38,9 +38,10 @@ const ASPECTS = {
     H: 1920,
     safe: { top: 220, bottom: 1420, right: 920 },
     margin: 80,
-    // Marca "El Búnker" al pie del reel, fuera de la zona segura (como antes).
-    logoTop: 1656,
-    logoSize: 46,
+    // Marca "El Búnker" entre "Pago seguro" (~1322) y los checks (~1512):
+    // centrada en ese hueco, ya no al pie (en la portada se recortaba).
+    logoTop: 1400,
+    logoSize: 42,
     // Cover: 220..650 (430x430 centrada). Se achicó un poco y el bloque
     // título+meta subió para dejar libre la zona donde IG muestra el icono de
     // mute (al pausar) sobre el centro (~y 840-900).
@@ -132,8 +133,9 @@ const ASPECTS = {
     H: 1350,
     safe: { top: 100, bottom: 1240, right: 920 },
     margin: 80,
-    // Marca al pie, fuera de la zona segura (como antes).
-    logoTop: 1290,
+    // Marca entre "Pago seguro" (~996) y los checks (~1198), centrada en el hueco
+    // (antes estaba al pie y se recortaba en la portada).
+    logoTop: 1080,
     logoSize: 32,
     // Cover: 120..480 (360x360 centrada).
     coverTop: 120,
@@ -193,7 +195,7 @@ const ASPECTS = {
     bioOffset: 10,
     // mpTop=905 -> botón 905..969; "Pago seguro" ~981..996 (sin checks encima);
     // checks FUERA de la zona segura, arriba de la info:
-    //   centros 1205/1223/1241 => ocupan ~1198..1248; bio 1258; logo 1290..1322.
+    //   centros 1205/1223/1241 => ocupan ~1198..1248; bio 1258.
     mpPointsTop: 1205,
     mpPointSize: 13,
     mpPointGap: 18,
