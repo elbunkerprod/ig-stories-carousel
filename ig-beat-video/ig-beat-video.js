@@ -101,18 +101,19 @@ const ASPECTS = {
     bioSize: 20,
     bioOffset: 36,
     // Botón Mercado Pago + checks "Pago seguro" (sin solaparse)
-    // mpTop=1308 -> botón 1308..1380; "Pago seguro" 1396..1414;
-    // checks 1442/1460/1478 (+~9 de alto) => último ~1487 < safe.bottom 1500.
-    mpPointsTop: 1442,
+    // mpTop=1308 -> botón 1308..1376; "Pago seguro" 1392..1410;
+    // checks 1438/1456/1474 (+~9 de alto) => último ~1483 < safe.bottom 1500.
+    // Ancho 600 (centrado) => x 240..840: deja aire respecto al chip 2x izq (96..168).
+    mpPointsTop: 1438,
     mpPointSize: 15,
     mpPointGap: 18,
     mpTop: 1308,
-    mpBtnWidth: 720,
-    mpBtnHeight: 72,
+    mpBtnWidth: 600,
+    mpBtnHeight: 68,
     mpBtnRadius: 12,
-    mpTextSize: 28,
-    mpLogoHeight: 38,
-    mpGap: 24,
+    mpTextSize: 26,
+    mpLogoHeight: 36,
+    mpGap: 20,
     mpLockSize: 18,
     mpSafeGap: 16,
   },
@@ -168,26 +169,23 @@ const ASPECTS = {
     speedRadius: 32,
     speedLabelSize: 16,
     speedLabelGap: 6,
-    // 26px en canvas ≈ 10.6px en pantalla (stage 440px/canvas 1080) ≈ 11px HTML.
-    speedLabelSize: 26,
-    speedLabelGap: 9,
     playY: null,
     bioTop: 760,
     bioSize: 16,
     bioOffset: 30,
-    // mpTop=970 -> botón 970..1062; "Pago seguro" 1076..1098;
-    // checks 1122/1142/1162 (+~8 de alto) => último ~1170 (bloque legal al pie).
-    mpPointsTop: 1052,
+    // mpTop=970 -> botón 970..1046; "Pago seguro" 1060..1078;
+    // checks 1106/1126/1146 (+~8 de alto) => último ~1154.
+    mpPointsTop: 1106,
     mpPointSize: 16,
     mpPointGap: 20,
-    mpTop: 900,
-    mpBtnWidth: 760,
-    mpBtnHeight: 92,
+    mpTop: 970,
+    mpBtnWidth: 640,
+    mpBtnHeight: 76,
     mpBtnRadius: 12,
-    mpTextSize: 28,
-    mpLogoHeight: 40,
-    mpGap: 24,
-    mpLockSize: 22,
+    mpTextSize: 26,
+    mpLogoHeight: 36,
+    mpGap: 20,
+    mpLockSize: 20,
     mpSafeGap: 14,
   },
 };
