@@ -4,7 +4,11 @@
  * Compositor estilo Instagram Reels Player.
  * Exporta MP4 1080x1920 30fps H.264/AAC via render offline (WebCodecs).
  *
- * Layout zona segura: 220px top, 420px bottom, 120px right
+ * Layout (lienzo 1080x1920): zona segura util y 220..1420, x 80..920.
+ * Zonas que tapa la UI de IG:
+ *  - arriba 0..220 (barra de estado + flecha + boton +)
+ *  - abajo 1450..1920 (usuario, caption, audio y barra inferior)
+ *  - columna derecha x 920..1080 (like/comentarios/compartir/guardar)
  */
 
 const SANS =
@@ -32,22 +36,20 @@ const ASPECTS = {
   "9:16": {
     W: 1080,
     H: 1920,
-    safe: { top: 220, bottom: 1500, right: 960 },
+    safe: { top: 220, bottom: 1420, right: 920 },
     margin: 80,
-    // Marca "El Búnker" al FINAL (pie del reel), no arriba.
-    // Queda fuera de la zona segura (>1500) y por encima de la banda del
-    // overlay .rc-meta, que es lo último que se ve en pantalla.
-    logoTop: 1656,
-    logoSize: 46,
-    // Cover
-    coverTop: 250,
-    coverSize: 470,
+    // Marca "El Búnker" al pie de la zona segura (antes de la UI inferior de IG).
+    logoTop: 1386,
+    logoSize: 32,
+    // Cover: 220..700 (480x480 centrada, debajo de la barra superior de IG).
+    coverTop: 220,
+    coverSize: 480,
     coverRadius: 20,
-    // Título debajo del botón de pausa fijo; meta (género/BPM/key) debajo del título.
-    // "Escuchá el beat completo..." va abajo de todo (bioBottomTop).
-    metaTop: 736,
-    titleTop: 1032,
-    infoTop: 748,
+    // Título 900..1060 (debajo del botón de pausa, que centra en y=820);
+    // meta (género/BPM/key) debajo del título.
+    metaTop: 1028,
+    titleTop: 900,
+    infoTop: 1028,
     titleSize: 56,
     titleMin: 36,
     titleMaxLines: 2,
@@ -57,25 +59,24 @@ const ASPECTS = {
     metaSize: 20,
     metaGap: 8,
     metaBelowTitleGap: 10,
-    // Waveform y timeline (debajo de título + meta)
-    waveTop: 1200,
+    // Waveform y timeline: 1080..1180 aprox (debajo de título + meta)
+    waveTop: 1080,
     waveHeight: 40,
     waveBars: 72,
     waveGap: 3,
-    // Padding simétrico de waveform/progress/times (mismo aire a ambos lados).
-    // Más angosta para no chocar con la UI de IG (like/comentarios a la derecha).
-    waveMarginLeft: 140,
-    waveMarginRight: 140,
-    waveSafeRight: 940,
+    // Padding simétrico: x 80..920, libre de la columna de iconos de IG (x>920).
+    waveMarginLeft: 80,
+    waveMarginRight: 80,
+    waveSafeRight: 920,
     // Progress bar
-    progressTop: 1275,
+    progressTop: 1155,
     progressHeight: 6,
     // Time labels (se alinean a los extremos reales de la barra)
     timeSize: 18,
     timeOffsetY: -18,
-    // Botón pausa (IG overlay): posición/tamaño fijos y exactos.
+    // Botón pausa (IG overlay): centro en y=820, arriba del título.
     playCenterX: 540,
-    playCenterY: 913,
+    playCenterY: 820,
     playRadius: 70,
     // Columna de acciones de IG (lado derecho)
     actionsX: 998,
@@ -84,31 +85,30 @@ const ASPECTS = {
     actionIconSize: 44,
     // Controls deprecated (la columna derecha es HTML)
     padCenterX: 540,
-    padRightX: 960,
+    padRightX: 920,
     padLeftX: 120,
     padCenterY: 1280,
     padButtonSize: 56,
-    // Chip 2x / MANTENER: lado izquierdo, dentro de la zona segura (no en el corte).
-    // Margen izq=80; centro x=132 (radio 36) => borde izq 96, dentro del margen.
+    // Chip 2x / MANTENER: lado izquierdo, dentro de la zona segura.
+    // Centro x=132 (radio 36) => borde izq 96, dentro del margen de 80.
     speedX: 132,
     speedY: 1345,
     speedRadius: 36,
     speedLabelSize: 16,
     speedLabelGap: 12,
     playY: null,
-    // "Escuchá el beat completo..." abajo de todo, arriba del logo.
-    bioBottomTop: 1585,
-    bioTop: 1585,
+    // "Escuchá el beat completo..." dentro de la zona segura, debajo de los checks.
+    bioBottomTop: 1362,
+    bioTop: 1362,
     bioSize: 20,
     bioOffset: 10,
-    // Botón Mercado Pago + checks "Pago seguro" (sin solaparse)
-    // mpTop=1308 -> botón 1308..1376; "Pago seguro" 1392..1410;
-    // checks 1438/1456/1474 (+~9 de alto) => último ~1483 < safe.bottom 1500.
-    // Ancho 600 (centrado) => x 240..840: deja aire respecto al chip 2x izq (96..168).
-    mpPointsTop: 1438,
+    // Botón Mercado Pago (1190..1258) + "Pago seguro" (1274..1292)
+    // checks 1308/1326/1344 => último ~1352; bio 1362..1382; logo 1386..1418.
+    // Ancho 600 (centrado) => x 240..840, lejos del chip 2x (x<=180).
+    mpPointsTop: 1308,
     mpPointSize: 15,
     mpPointGap: 18,
-    mpTop: 1308,
+    mpTop: 1190,
     mpBtnWidth: 600,
     mpBtnHeight: 68,
     mpBtnRadius: 12,
@@ -121,81 +121,80 @@ const ASPECTS = {
   "4:5": {
     W: 1080,
     H: 1350,
-    safe: { top: 80, bottom: 1120, right: 960 },
-    margin: 60,
-    // Marca al pie, fuera de la zona segura (>1120) y por encima del overlay
-    // .rc-meta, que ocupa la última banda de la vista.
-    logoTop: 1160,
-    logoSize: 40,
-    coverTop: 135,
-    coverSize: 420,
+    safe: { top: 100, bottom: 1240, right: 920 },
+    margin: 80,
+    // Marca al pie de la zona segura (antes de la UI inferior).
+    logoTop: 1180,
+    logoSize: 28,
+    // Cover: 120..480 (360x360 centrada).
+    coverTop: 120,
+    coverSize: 360,
     coverRadius: 16,
-    // Título debajo del botón de pausa fijo; meta debajo del título.
-    metaTop: 575,
-    titleTop: 1002,
-    infoTop: 600,
-    titleSize: 44,
-    titleMin: 30,
+    // Título debajo del botón de pausa; meta debajo del título.
+    metaTop: 748,
+    titleTop: 650,
+    infoTop: 748,
+    titleSize: 42,
+    titleMin: 28,
     titleMaxLines: 2,
-    titleMaxWidth: 780,
+    titleMaxWidth: 760,
     genreSize: 15,
     genreTracking: 4,
-    metaSize: 17,
+    metaSize: 16,
     metaGap: 8,
     metaBelowTitleGap: 8,
     // Waveform/progreso debajo del bloque título+meta.
-    waveTop: 1145,
-    waveHeight: 32,
+    waveTop: 795,
+    waveHeight: 30,
     waveBars: 60,
     waveGap: 3,
-    // Padding simétrico (mismo aire a ambos lados).
-    // Más angosta para no chocar con la UI de IG (like/comentarios a la derecha).
-    waveMarginLeft: 120,
-    waveMarginRight: 120,
-    waveSafeRight: 960,
-    progressTop: 1202,
+    // Padding simétrico: x 80..920, libre de la columna de iconos de IG (x>920).
+    waveMarginLeft: 80,
+    waveMarginRight: 80,
+    waveSafeRight: 920,
+    progressTop: 860,
     progressHeight: 5,
-    timeSize: 18,
-    timeOffsetY: -18,
+    timeSize: 15,
+    timeOffsetY: -16,
     playCenterX: 540,
-    playCenterY: 913,
-    playRadius: 70,
+    playCenterY: 575,
+    playRadius: 50,
     actionsX: 998,
-    actionsTop: 990,
+    actionsTop: 1020,
     actionGap: 78,
     actionIconSize: 38,
     padCenterX: 540,
-    padRightX: 960,
+    padRightX: 920,
     padLeftX: 120,
-    padCenterY: 950,
+    padCenterY: 1130,
     padButtonSize: 44,
-    // Chip 2x / MANTENER: lado izquierdo (4:5), dentro de zona segura (no en el corte).
-    // Margen izq=60; centro x=108 (radio 32) => borde izq 76, dentro del margen.
-    speedX: 108,
-    speedY: 1025,
-    speedRadius: 32,
-    speedLabelSize: 16,
-    speedLabelGap: 6,
+    // Chip 2x / MANTENER: lado izquierdo, dentro de la zona segura.
+    // Centro x=126 (radio 30) => borde izq 96; label ~81..171.
+    speedX: 126,
+    speedY: 1105,
+    speedRadius: 30,
+    speedLabelSize: 14,
+    speedLabelGap: 8,
     playY: null,
-    // "Escuchá el beat completo..." abajo de todo, arriba del logo.
-    bioBottomTop: 1115,
-    bioTop: 1115,
-    bioSize: 14,
+    // "Escuchá el beat completo..." dentro de la zona segura, debajo de los checks.
+    bioBottomTop: 1062,
+    bioTop: 1062,
+    bioSize: 17,
     bioOffset: 10,
-    // mpTop=1240 -> botón 1240..1316; "Pago seguro" 1330..1348;
-    // checks 1368/1386/1404.
-    mpPointsTop: 1368,
-    mpPointSize: 14,
+    // mpTop=905 -> botón 905..969; "Pago seguro" ~973..989;
+    // checks 1000/1018/1036 => último ~1043; bio 1062..1079; logo 1180..1208.
+    mpPointsTop: 1000,
+    mpPointSize: 13,
     mpPointGap: 18,
-    mpTop: 1240,
-    mpBtnWidth: 640,
-    mpBtnHeight: 76,
+    mpTop: 905,
+    mpBtnWidth: 600,
+    mpBtnHeight: 64,
     mpBtnRadius: 12,
-    mpTextSize: 26,
-    mpLogoHeight: 36,
-    mpGap: 20,
-    mpLockSize: 20,
-    mpSafeGap: 14,
+    mpTextSize: 24,
+    mpLogoHeight: 32,
+    mpGap: 18,
+    mpLockSize: 15,
+    mpSafeGap: 12,
   },
 };
 
@@ -1775,7 +1774,8 @@ export class BeatVideoComposer extends HTMLElement {
     // Perfil 4:5
     const pf=Math.round(W*1.25),pt=Math.round((H-pf)/2);ctx.strokeStyle="rgba(255,255,255,0.25)";ctx.strokeRect(1,pt,W-2,pf);ctx.fillStyle="rgba(255,255,255,0.5)";ctx.textAlign="right";ctx.fillText("PERFIL 4:5",W-20,pt+12);
     // UI Reels
-    const ut=H-420;ctx.setLineDash([]);ctx.fillStyle="rgba(255,255,255,0.08)";ctx.fillRect(0,ut,W,420);ctx.fillStyle="rgba(255,255,255,0.4)";ctx.fillText("UI REELS",W-20,ut-28);
+    // UI inferior de IG (usuario, caption, audio, barra): ultimos ~470px del lienzo.
+    const ut=Math.min(H-2,L.safe.bottom+30);ctx.setLineDash([]);ctx.fillStyle="rgba(255,255,255,0.08)";ctx.fillRect(0,ut,W,H-ut);ctx.fillStyle="rgba(255,255,255,0.4)";ctx.fillText("UI REELS",W-20,ut-28);
     // Safe zone
     ctx.setLineDash([16,12]);ctx.strokeStyle="rgba(255,255,255,0.7)";ctx.strokeRect(L.margin,L.safe.top,W-L.margin*2,L.safe.bottom-L.safe.top);ctx.textAlign="left";ctx.fillStyle="rgba(255,255,255,0.85)";ctx.fillText("ZONA SEGURA",L.margin+4,L.safe.top-28);
     // Right limit
