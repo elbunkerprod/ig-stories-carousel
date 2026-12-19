@@ -88,9 +88,9 @@ const ASPECTS = {
     padLeftX: 120,
     padCenterY: 1280,
     padButtonSize: 56,
-    // Chip 2x / MANTENER: lado izquierdo, alineado con el bloque de pago.
-    // Centro x=116 (radio 36) => queda dentro del margen izquierdo.
-    speedX: 116,
+    // Chip 2x / MANTENER: lado izquierdo, dentro de la zona segura (no en el corte).
+    // Margen izq=80; centro x=132 (radio 36) => borde izq 96, dentro del margen.
+    speedX: 132,
     speedY: 1320,
     speedRadius: 36,
     speedLabelSize: 16,
@@ -161,8 +161,9 @@ const ASPECTS = {
     padLeftX: 120,
     padCenterY: 950,
     padButtonSize: 44,
-    // Chip 2x / MANTENER: lado izquierdo (4:5)
-    speedX: 92,
+    // Chip 2x / MANTENER: lado izquierdo (4:5), dentro de zona segura (no en el corte).
+    // Margen izq=60; centro x=108 (radio 32) => borde izq 76, dentro del margen.
+    speedX: 108,
     speedY: 1006,
     speedRadius: 32,
     speedLabelSize: 16,
