@@ -1820,7 +1820,7 @@ async function route(request, response) {
     return sendJson(response, 200, data);
   }
 
-  // Sales summary (placeholder - returns mock data if orders table doesn't exist)
+  // Sales summary - usa tablas reales que existen: posts + services
   if (pathname === "/api/sales/summary" && request.method === "GET") {
     try {
       const cfg = dbSql();
@@ -1828,66 +1828,32 @@ async function route(request, response) {
       const { neon } = await import("@neondatabase/serverless");
       const sql = neon(cfg.url);
       
-      // Check if orders table exists
-      const tableCheck = await sql`
-        SELECT EXISTS (
-          SELECT 1 FROM information_schema.tables 
-          WHERE table_schema = 'bunker' AND table_name = 'orders'
-        ) as exists
+      // Posts con servicio (de bunker.posts)
+      const posts = await sql`
+        SELECT p.id, p.titulo, p.scheduled_at, p.servicio, p.ig_media_id, p.estado,
+               s.name as servicio_nombre, s.base_price_ars
+        FROM bunker.posts p
+        LEFT JOIN bunker.service_catalog s ON s.slug = p.servicio
+        WHERE p.servicio IS NOT NULL
+        ORDER BY p.scheduled_at DESC
+        LIMIT 200
       `;
       
-      if (!tableCheck[0]?.exists) {
-        return sendJson(response, 200, { 
-          source: "mock", 
-          totalRevenue: 0, 
-          byPost: [], 
-          byService: [], 
-          recent: [],
-          message: "Tabla bunker.orders no existe. Ver dashboard para SQL de creación."
-        });
+      const byService = {};
+      for (const p of posts) {
+        const key = p.servicio;
+        if (!byService[key]) byService[key] = { serviceName: p.servicio_nombre || key, posts: 0, published: 0, price: Number(p.base_price_ars) || 0 };
+        byService[key].posts++;
+        if (p.ig_media_id) byService[key].published++;
       }
       
-      // Real queries would go here
-      const orders = await sql`SELECT * FROM bunker.orders WHERE status = 'approved' ORDER BY approved_at DESC LIMIT 100`;
-      const totalRevenue = orders.reduce((sum, o) => sum + (Number(o.amount_ars) || 0), 0);
-      
-      return sendJson(response, 200, { source: "db", totalRevenue, orders: orders.slice(0, 20) });
+      return sendJson(response, 200, { source: "db", byService: Object.entries(byService).map(([id, d]) => ({ serviceId: id, ...d })) });
     } catch (e) {
       return sendJson(response, 200, { source: "error", error: e.message });
     }
   }
 
-  // MercadoPago webhook for order tracking
-  if (pathname === "/api/mercadopago/webhook" && request.method === "POST") {
-    try {
-      const body = await readBody(request);
-      const payload = JSON.parse(body);
-      
-      // MP sends: { type: "payment", data: { id: "12345" } }
-      if (payload.type === "payment" && payload.data?.id) {
-        const paymentId = payload.data.id;
-        // Fetch payment details from MP API
-        const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
-        if (mpToken) {
-          const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-            headers: { Authorization: `Bearer ${mpToken}` },
-          });
-          const payment = await mpRes.json();
-          
-          // Extract UTM from external_reference or metadata
-          const utmCampaign = payment.external_reference || payment.metadata?.utm_campaign || "";
-          
-          // TODO: Insert into bunker.orders table
-          console.log("[MP Webhook] Payment:", paymentId, "Status:", payment.status, "Campaign:", utmCampaign);
-        }
-      }
-      
-      return sendJson(response, 200, { received: true });
-    } catch (e) {
-      console.error("[MP Webhook] Error:", e);
-      return sendJson(response, 200, { received: true, error: e.message }); // Always 200 to avoid MP retries
-    }
-  }
+
 
   // PWA: manifest + service worker en la raíz (scope /), assets bajo /pwa/ y /shared/
   if (pathname === "/manifest.webmanifest" && request.method === "GET") {

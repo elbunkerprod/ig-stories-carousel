@@ -127,71 +127,96 @@ class IgDashboard extends HTMLElement {
   async loadSales() {
     const el = this.shadowRoot.querySelector('#sales');
     try {
-      // Try to fetch from a sales/orders endpoint if it exists
-      const res = await fetch('/api/sales/summary').catch(() => null);
-      if (res?.ok) {
-        const data = await res.json();
-        el.innerHTML = this.renderSales(data);
-      } else {
-        // No sales endpoint yet - show setup guide
-        el.innerHTML = `
-          <div class="setup-card">
-            <h4>📊 Atribución de ventas</h4>
-            <p>No hay endpoint de ventas configurado aún.</p>
-            <h5>Para activar:</h5>
-            <ol>
-              <li>Crear tabla <code>bunker.orders</code> en Neon (ver SQL abajo)</li>
-              <li>Configurar webhook MercadoPago → <code>/api/mercadopago/webhook</code></li>
-              <li>Agregar UTM a links de Instagram: <code>?utm_source=instagram&utm_medium=post&utm_campaign={post_id}</code></li>
-              <li>Crear endpoint <code>/api/sales/summary</code> que una orders + posts por UTM/campaign</li>
-            </ol>
-            <details>
-              <summary>SQL para tabla orders</summary>
-              <pre><code>CREATE TABLE bunker.orders (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  external_id TEXT, -- MP payment_id
-  service_slug TEXT REFERENCES bunker.service_catalog(slug),
-  amount_ars INT,
-  status TEXT, -- pending, approved, rejected, refunded
-  utm_source TEXT,
-  utm_medium TEXT,
-  utm_campaign TEXT,
-  utm_content TEXT,
-  customer_email TEXT,
-  customer_name TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  approved_at TIMESTAMPTZ
-);
-
-CREATE INDEX ON bunker.orders (utm_campaign);
-CREATE INDEX ON bunker.orders (created_at);</code></pre>
-            </details>
-          </div>
-        `;
+      // Usar lo que existe: posts + services + calendar events
+      const [eventsRes, servicesRes] = await Promise.all([
+        fetch('/api/calendar-events').then(r => r.json()).catch(() => ({ events: [] })),
+        fetch('/api/services').then(r => r.json()).catch(() => ({ services: [] })),
+      ]);
+      
+      const events = eventsRes.events || [];
+      const services = servicesRes.services || [];
+      
+      // Posts con servicio asociado
+      const postsWithService = events.filter(e => e.servicio);
+      const byService = {};
+      for (const e of postsWithService) {
+        const svc = e.servicio?.id || e.servicio;
+        if (!byService[svc]) byService[svc] = { count: 0, serviceName: e.servicio?.nombre || svc };
+        byService[svc].count++;
       }
+      
+      // Próximos posts programados
+      const now = new Date().toISOString().slice(0, 10);
+      const upcoming = events.filter(e => e.fecha >= now && e.servicio).slice(0, 10);
+      const past = events.filter(e => e.fecha < now && e.servicio).slice(0, 10);
+      
+      el.innerHTML = `
+        <div class="metrics-grid">
+          <div class="metric-card"><div class="metric-value">${events.length}</div><div class="metric-label">Total posts en calendario</div></div>
+          <div class="metric-card"><div class="metric-value">${postsWithService.length}</div><div class="metric-label">Posts con servicio asociado</div></div>
+          <div class="metric-card"><div class="metric-value">${Object.keys(byService).length}</div><div class="metric-label">Servicios distintos promovidos</div></div>
+          <div class="metric-card"><div class="metric-value">${upcoming.length}</div><div class="metric-label">Próximos (con servicio)</div></div>
+        </div>
+        
+        <h5>Posts por servicio</h5>
+        <table class="data-table">
+          <thead><tr><th>Servicio</th><th>Posts</th></tr></thead>
+          <tbody>
+            ${Object.entries(byService).map(([id, d]) => `
+              <tr><td>${d.serviceName}</td><td>${d.count}</td></tr>
+            `).join('') || '<tr><td colspan="2" style="color:#888">Sin datos</td></tr>'}
+          </tbody>
+        </table>
+        
+        <h5 style="margin-top:16px">Próximos posts programados</h5>
+        <table class="data-table">
+          <thead><tr><th>Fecha</th><th>Título</th><th>Servicio</th><th>Estado</th></tr></thead>
+          <tbody>
+            ${upcoming.map(e => `
+              <tr>
+                <td>${new Date(e.fecha).toLocaleDateString('es-AR')}</td>
+                <td>${e.titulo}</td>
+                <td>${e.servicio?.nombre || e.servicio || '-'}</td>
+                <td>${e.ig_media_id ? '✅ Publicado' : '⏳ Programado'}</td>
+              </tr>
+            `).join('') || '<tr><td colspan="4" style="color:#888">Sin posts próximos</td></tr>'}
+          </tbody>
+        </table>
+        
+        <h5 style="margin-top:16px">Posts pasados</h5>
+        <table class="data-table">
+          <thead><tr><th>Fecha</th><th>Título</th><th>Servicio</th><th>Estado</th></tr></thead>
+          <tbody>
+            ${past.map(e => `
+              <tr>
+                <td>${new Date(e.fecha).toLocaleDateString('es-AR')}</td>
+                <td>${e.titulo}</td>
+                <td>${e.servicio?.nombre || e.servicio || '-'}</td>
+                <td>${e.ig_media_id ? '✅ Publicado' : '⚠️ No publicado'}</td>
+              </tr>
+            `).join('') || '<tr><td colspan="4" style="color:#888">Sin posts pasados</td></tr>'}
+          </tbody>
+        </table>
+        
+        <details style="margin-top:16px">
+          <summary style="cursor:pointer;color:#aaa;font-size:12px">Ver servicios disponibles (${services.length})</summary>
+          <table class="data-table" style="margin-top:8px">
+            <thead><tr><th>Servicio</th><th>Contado</th><th>Cuotas</th></tr></thead>
+            <tbody>
+              ${services.map(s => `
+                <tr>
+                  <td>${s.nombre}</td>
+                  <td>$${(s.precio?.contado || 0).toLocaleString()}</td>
+                  <td>${s.precio?.cuotas || 1}x $${(s.precio?.cuota || 0).toLocaleString()}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </details>
+      `;
     } catch (e) {
       el.innerHTML = `<div class="conn-error">Error: ${e.message}</div>`;
     }
-  }
-
-  renderSales(data) {
-    const { totalRevenue, byPost, byService, recent } = data;
-    return `
-      <div class="metrics-grid">
-        <div class="metric-card highlight"><div class="metric-value">$${(totalRevenue || 0).toLocaleString()}</div><div class="metric-label">Revenue total</div></div>
-        <div class="metric-card"><div class="metric-value">${(byPost?.length || 0)}</div><div class="metric-label">Posts con ventas</div></div>
-        <div class="metric-card"><div class="metric-value">${(byService?.length || 0)}</div><div class="metric-label">Servicios vendidos</div></div>
-      </div>
-      <h5>Top posts por ventas</h5>
-      <table class="data-table">
-        <thead><tr><th>Post</th><th>Fecha</th><th>Servicio</th><th>Ventas</th><th>Revenue</th></tr></thead>
-        <tbody>
-          ${(byPost || []).slice(0, 10).map(p => `
-            <tr><td>${p.postTitle}</td><td>${p.date}</td><td>${p.service}</td><td>${p.sales}</td><td>$${p.revenue.toLocaleString()}</td></tr>
-          `).join('')}
-        </tbody>
-      </table>
-    `;
   }
 
   openReciprocityPanel() {
