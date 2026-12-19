@@ -43,16 +43,19 @@ const ASPECTS = {
     coverTop: 250,
     coverSize: 470,
     coverRadius: 20,
-    // Info (título + meta) — debajo del cover
+    // Info: meta + bio ARRIBA (juntos), título ABAJO del botón de pausa.
+    // El botón fijo ocupa y 843-983 (centro 913, r 70) y no se mueve.
+    metaTop: 736,
+    titleTop: 1008,
     infoTop: 748,
-    titleSize: 60,
-    titleMin: 38,
+    titleSize: 56,
+    titleMin: 36,
     titleMaxLines: 2,
-    titleMaxWidth: 740,
+    titleMaxWidth: 760,
     genreSize: 18,
     genreTracking: 4,
-    metaSize: 21,
-    metaGap: 18,
+    metaSize: 20,
+    metaGap: 8,
     // Waveform y timeline (angostas: no pisan la columna de acciones de IG)
     // Aire suficiente para que el círculo play/pause quepa entre la bio y
     // el waveform sin pisar ninguno (bio termina ~983 dinámico).
@@ -96,10 +99,10 @@ const ASPECTS = {
     speedLabelSize: 16,
     speedLabelGap: 12,
     playY: null,
-    // Bio (debajo del meta, como la leyenda de IG) — arriba del círculo
-    bioTop: 900,
+    // Bio (debajo del meta, arriba) — los dos textos juntos sobre el botón.
+    bioTop: 768,
     bioSize: 20,
-    bioOffset: 36,
+    bioOffset: 10,
     // Botón Mercado Pago + checks "Pago seguro" (sin solaparse)
     // mpTop=1308 -> botón 1308..1376; "Pago seguro" 1392..1410;
     // checks 1438/1456/1474 (+~9 de alto) => último ~1483 < safe.bottom 1500.
@@ -129,15 +132,18 @@ const ASPECTS = {
     coverTop: 135,
     coverSize: 420,
     coverRadius: 16,
+    // Meta + bio arriba (juntos), título debajo del botón de pausa fijo.
+    metaTop: 575,
+    titleTop: 1008,
     infoTop: 600,
-    titleSize: 48,
+    titleSize: 44,
     titleMin: 30,
     titleMaxLines: 2,
     titleMaxWidth: 780,
     genreSize: 15,
     genreTracking: 4,
     metaSize: 17,
-    metaGap: 16,
+    metaGap: 8,
     waveTop: 800,
     waveHeight: 50,
     waveBars: 60,
@@ -170,9 +176,9 @@ const ASPECTS = {
     speedLabelSize: 16,
     speedLabelGap: 6,
     playY: null,
-    bioTop: 760,
+    bioTop: 600,
     bioSize: 16,
-    bioOffset: 30,
+    bioOffset: 10,
     // mpTop=970 -> botón 970..1046; "Pago seguro" 1060..1078;
     // checks 1106/1126/1146 (+~8 de alto) => último ~1154.
     mpPointsTop: 1106,
@@ -1088,17 +1094,33 @@ export class BeatVideoComposer extends HTMLElement {
   }
 
   _drawInfo(t,fd){
-    const ctx=this.ctx,{W}=this.layout,L=this.layout,b=this.beat;const inf=this._measureInfo(b);let y=L.infoTop;
-    // Title
-    const tt=this._appear(t,0.38);ctx.save();ctx.globalAlpha=tt.alpha*fd;ctx.translate(0,tt.offset);ctx.fillStyle=WHITE;ctx.font=`900 ${inf.title.size}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";inf.title.lines.forEach((ln,i)=>ctx.fillText(ln,W/2,y+i*inf.lineHeight));ctx.restore();y+=inf.titleHeight+16;
-    // Meta: GÉNERO · BPM · KEY en un mismo renglón
-    const mp=this._appear(t,0.5);
+    const ctx=this.ctx,{W}=this.layout,L=this.layout,b=this.beat;const inf=this._measureInfo(b);
+    // META arriba (justo bajo la portada) — se mantiene compacto.
+    const metaY = L.metaTop ?? L.infoTop;
+    const mp=this._appear(t,0.38);
     const genre=(b.genreName||b.genreSlug||"").toUpperCase();
     const parts=[genre||null,b.bpm?`${b.bpm} BPM`:null,b.musicalKey||null].filter(Boolean);
-    if(parts.length){ctx.save();ctx.globalAlpha=mp.alpha*fd;ctx.translate(0,mp.offset);ctx.fillStyle=LIGHT;ctx.font=`400 ${L.metaSize}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";ctx.fillText(parts.join("  ·  "),W/2,y);ctx.restore();y+=L.metaSize+10;}
-    // Guarda dónde termina el bloque de texto para que la bio no lo pise
-    this._infoBottom=y;
-    return y;
+    let metaBottom = metaY;
+    if(parts.length){
+      ctx.save();ctx.globalAlpha=mp.alpha*fd;ctx.translate(0,mp.offset);
+      ctx.fillStyle=LIGHT;ctx.font=`400 ${L.metaSize}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";
+      ctx.fillText(parts.join("  ·  "),W/2,metaY);
+      ctx.restore();
+      metaBottom = metaY + L.metaSize;
+    }
+    // La bio se ancla debajo de la META (arriba), no debajo del título.
+    this._metaBottom = metaBottom;
+
+    // TÍTULO abajo (debajo del botón de pausa fijo, que ocupa 843-983).
+    const titleY = L.titleTop ?? (metaBottom + 16);
+    const tt=this._appear(t,0.5);
+    ctx.save();ctx.globalAlpha=tt.alpha*fd;ctx.translate(0,tt.offset);
+    ctx.fillStyle=WHITE;ctx.font=`900 ${inf.title.size}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";
+    inf.title.lines.forEach((ln,i)=>ctx.fillText(ln,W/2,titleY+i*inf.lineHeight));
+    ctx.restore();
+    const titleBottom = titleY + inf.titleHeight;
+    this._infoBottom = titleBottom; // compat
+    return titleBottom;
   }
 
   _measureInfo(b){const ctx=this.ctx,L=this.layout;const tx=this.config.title?.trim()||b.title||"Beat";const ti=fitTitle(ctx,tx,L.titleMaxWidth,L.titleMaxLines,L.titleSize,L.titleMin);const lh=Math.round(ti.size*1.06);return{title:ti,lineHeight:lh,titleHeight:ti.lines.length*lh};}
@@ -1156,11 +1178,10 @@ export class BeatVideoComposer extends HTMLElement {
     // Ancho total: icono + texto + link, centrado
     const total=iconSize+gapIcon+leadW+linkW;
     const startX=W/2-total/2;
-    // Anclaje DINÁMICO: la bio va SIEMPRE debajo del bloque título+meta,
-    // con un mínimo de aire, así nunca pisa el género / BPM / key.
-    // L.bioTop queda sólo como fallback si _infoBottom todavía no se calculó.
-    const infoBottom=Number.isFinite(this._infoBottom)?this._infoBottom:null;
-    const textY=infoBottom!=null?infoBottom+(L.bioOffset??36):L.bioTop;
+    // Anclaje DINÁMICO: la bio va debajo de la META (arriba, junto a género/BPM/key),
+    // no debajo del título (el título ahora vive abajo del botón de pausa).
+    const anchor=Number.isFinite(this._metaBottom)?this._metaBottom:(Number.isFinite(this._infoBottom)?this._infoBottom:null);
+    const textY=anchor!=null?anchor+(L.bioOffset??12):L.bioTop;
     const iconX=startX+iconSize/2;
     const iconY=textY+iconSize/2;
     // Registro dónde termina la bio (incluyendo el offset de la animación
