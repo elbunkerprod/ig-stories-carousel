@@ -34,17 +34,19 @@ const ASPECTS = {
     H: 1920,
     safe: { top: 220, bottom: 1500, right: 960 },
     margin: 80,
-    // Logo
-    logoTop: 150,
-    logoSize: 56,
+    // Marca "El Búnker" al FINAL (pie del reel), no arriba.
+    // Queda fuera de la zona segura (>1500) y por encima de la banda del
+    // overlay .rc-meta, que es lo último que se ve en pantalla.
+    logoTop: 1656,
+    logoSize: 46,
     // Cover
     coverTop: 250,
     coverSize: 470,
     coverRadius: 20,
-    // Info (subido para no chocar con play/pause)
-    infoTop: 760,
-    titleSize: 64,
-    titleMin: 40,
+    // Info (título + meta) — debajo del cover
+    infoTop: 748,
+    titleSize: 60,
+    titleMin: 38,
     titleMaxLines: 2,
     titleMaxWidth: 740,
     genreSize: 18,
@@ -52,36 +54,59 @@ const ASPECTS = {
     metaSize: 21,
     metaGap: 18,
     // Waveform y timeline (angostas: no pisan la columna de acciones de IG)
-    waveTop: 1180,
-    waveHeight: 56,
+    // Aire suficiente para que el círculo play/pause quepa entre la bio y
+    // el waveform sin pisar ninguno (bio termina ~983 dinámico).
+    waveTop: 1160,
+    waveHeight: 44,
     waveBars: 72,
     waveGap: 3,
+    // Padding simétrico de waveform/progress/times.
+    // 80 a cada lado => barra de x=80 a x=1000. Para NO invadir la columna
+    // de acciones de la derecha (x≈965..1045) el extremo derecho se recorta
+    // en safeRight=930 y el tiempo final queda pegado a ese mismo extremo.
+    waveMarginLeft: 80,
+    waveMarginRight: 80,
+    waveSafeRight: 930,
     // Progress bar
-    progressTop: 1278,
+    progressTop: 1248,
     progressHeight: 6,
-    // Time labels
-    timeLeft: 80,
-    timeRight: 1000,
+    // Time labels (se alinean a los extremos reales de la barra)
     timeSize: 18,
     timeOffsetY: -18,
-    // Pad controls visuales (debajo de progress, encima de MP)
+    // Play/Pause: se posiciona dinámicamente bajo la bio; este es el fallback.
+    playCenterX: 540,
+    playCenterY: 1075,
+    playRadius: 54,
+    // Columna de acciones de IG (lado derecho)
+    actionsX: 998,
+    actionsTop: 1320,
+    actionGap: 92,
+    actionIconSize: 44,
+    // Controls deprecated (la columna derecha es HTML)
     padCenterX: 540,
     padRightX: 960,
     padLeftX: 120,
     padCenterY: 1280,
     padButtonSize: 56,
-    // Posiciones medidas sobre la interfaz de Reels (iPhone)
-    speedX: 954,        // columna derecha, justo encima del "me gusta"
-    speedY: 1180,
-    playY: 1070,        // bajado para dar aire a la línea de BPM/key
-    // muteY: 1180,        // ELIMINADO - no hace falta si pisa otras cosas
-    // Bio arriba del waveform; bloque MP debajo, todo dentro de zona segura (≤1500)
-    bioTop: 950,
+    // Chip 2x / MANTENER: columna derecha baja, alineado con el bloque de pago.
+    // Llega a x=998 con radio 36 => borde derecho 1034 < 1080, OK.
+    speedX: 998,
+    speedY: 1320,
+    speedRadius: 36,
+    speedLabelSize: 16,
+    speedLabelGap: 10,
+    playY: null,
+    // Bio (debajo del meta, como la leyenda de IG) — arriba del círculo
+    bioTop: 900,
     bioSize: 20,
-    mpPointsTop: 1436,  // DEBAJO del botón MP y de "Pago seguro"
-    mpPointSize: 17,
-    mpPointGap: 24,
-    mpTop: 1298,
+    bioOffset: 36,
+    // Botón Mercado Pago + checks "Pago seguro" (sin solaparse)
+    // mpTop=1310 -> botón 1310..1386; "Pago seguro" 1400 (candado ~1389..1411);
+    // checks 1420/1438/1456 (+~9 de alto) => último ~1465 < safe.bottom 1500.
+    mpPointsTop: 1420,
+    mpPointSize: 16,
+    mpPointGap: 18,
+    mpTop: 1310,
     mpBtnWidth: 720,
     mpBtnHeight: 84,
     mpBtnRadius: 12,
@@ -96,13 +121,15 @@ const ASPECTS = {
     H: 1350,
     safe: { top: 80, bottom: 1120, right: 960 },
     margin: 60,
-    logoTop: 70,
-    logoSize: 42,
+    // Marca al pie, fuera de la zona segura (>1120) y por encima del overlay
+    // .rc-meta, que ocupa la última banda de la vista.
+    logoTop: 1160,
+    logoSize: 40,
     coverTop: 135,
     coverSize: 420,
     coverRadius: 16,
-    infoTop: 490,        // subido para que no choque con play/pausa
-    titleSize: 48,       // ligeramente más chico
+    infoTop: 600,
+    titleSize: 48,
     titleMin: 30,
     titleMaxLines: 2,
     titleMaxWidth: 780,
@@ -110,31 +137,48 @@ const ASPECTS = {
     genreTracking: 4,
     metaSize: 17,
     metaGap: 16,
-    waveTop: 720,
+    waveTop: 800,
     waveHeight: 50,
     waveBars: 60,
     waveGap: 3,
-    progressTop: 810,
+    // Padding simétrico; safeRight deja libre la columna de acciones de IG.
+    waveMarginLeft: 60,
+    waveMarginRight: 60,
+    waveSafeRight: 930,
+    progressTop: 892,
     progressHeight: 5,
-    timeLeft: 60,
-    timeRight: 1020,
     timeSize: 18,
     timeOffsetY: -18,
+    playCenterX: 540,
+    playCenterY: 760,
+    playRadius: 44,
+    actionsX: 998,
+    actionsTop: 990,
+    actionGap: 78,
+    actionIconSize: 38,
     padCenterX: 540,
     padRightX: 960,
     padLeftX: 120,
     padCenterY: 950,
     padButtonSize: 44,
-    speedX: 954,
-    speedY: 700,
-    playY: 780,
-    muteY: 880,         // más abajo del play/pause (era 850)
-    bioTop: 615,
+    speedX: 998,
+    speedY: 1006,
+    speedRadius: 32,
+    speedLabelSize: 16,
+    speedLabelGap: 6,
+    // 26px en canvas ≈ 10.6px en pantalla (stage 440px/canvas 1080) ≈ 11px HTML.
+    speedLabelSize: 26,
+    speedLabelGap: 9,
+    playY: null,
+    bioTop: 760,
     bioSize: 16,
-    mpPointsTop: 1034,  // DEBAJO del botón MP y de "Pago seguro"
+    bioOffset: 30,
+    // mpTop=970 -> botón 970..1062; "Pago seguro" 1076..1098;
+    // checks 1122/1142/1162 (+~8 de alto) => último ~1170 (bloque legal al pie).
+    mpPointsTop: 1052,
     mpPointSize: 16,
     mpPointGap: 20,
-    mpTop: 890,
+    mpTop: 900,
     mpBtnWidth: 760,
     mpBtnHeight: 92,
     mpBtnRadius: 12,
@@ -755,7 +799,7 @@ export class BeatVideoComposer extends HTMLElement {
         this.playing=false;
       }
     }
-    else if(id==="fast"){const v=2;a.preservesPitch=false;a.playbackRate=a.playbackRate===v?1:v;}
+    else if(id==="fast"){const v=2;a.preservesPitch=false;a.playbackRate=a.playbackRate===v?1:v;this._drawPoster();}
     else if(id==="info")this._toggleInfo();
     else if(id==="like")this._toggleLike();
     else if(id==="comments")this._toggleComments();
@@ -763,8 +807,8 @@ export class BeatVideoComposer extends HTMLElement {
   }
 
   // Hit test methods for new controls
-  _hitTestPlay(x,y){const L=this.layout;const cx=L.W/2;const cy=L.playY??L.padCenterY;const r=L.playY?44:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
-  _hitTestSpeed(x,y){const L=this.layout;const cx=L.speedX??L.padRightX;const cy=L.speedY??L.padCenterY;const r=L.speedY?30:L.padButtonSize/2;return Math.hypot(x-cx,y-cy)<=r;}
+  _hitTestPlay(x,y){const L=this.layout;const cx=L.playCenterX??L.W/2;const b=this._padButtons().find(p=>p.id==="play");const cy=b?b.y:(L.playCenterY??L.padCenterY);const r=(L.playRadius??L.padButtonSize/2)+8;return Math.hypot(x-cx,y-cy)<=r;}
+  _hitTestSpeed(x,y){const L=this.layout;const cx=L.speedX??L.padRightX;const cy=L.speedY??L.padCenterY;const r=(L.speedRadius??36)+8;return Math.hypot(x-cx,y-cy)<=r;}
   _hitTestInfo(x,y){const L=this.layout;const cx=L.W-80;const cy=80;const r=24;return Math.hypot(x-cx,y-cy)<=24;}
   _hitTestLike(x,y){const L=this.layout;const cx=L.safe.right-48;const cy=160;const r=28;return Math.hypot(x-cx,y-cy)<=28;}
   _hitTestComment(x,y){const L=this.layout;const cx=L.safe.right-48;const cy=220;const r=28;return Math.hypot(x-cx,y-cy)<=28;}
@@ -840,40 +884,31 @@ export class BeatVideoComposer extends HTMLElement {
 
     if(!this.beat){ctx.save();ctx.globalAlpha=fd;ctx.fillStyle=LIGHT;ctx.font=`500 34px ${SANS}`;ctx.textAlign="center";ctx.fillText("Elegí un beat",W/2,H*0.55);ctx.restore();return;}
 
-    // 1. LOGO
-    const lg=this._appear(t,0.02);ctx.save();ctx.globalAlpha=lg.alpha*fd;ctx.translate(0,lg.offset);ctx.fillStyle=WHITE;ctx.font=`700 ${L.logoSize}px ${BRAND_FONT}, ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";ctx.fillText(this.config.brand||"El Búnker",W/2,L.logoTop);ctx.restore();
-
-    // 2. PORTADA con pulso BPM
+    // 1. PORTADA con pulso BPM (aparece primero)
     const cp=this._appear(t,0.08);const beatPer=60/(this.config.bpm||136),bp=(at%beatPer)/beatPer,zoom=1+0.025*clamp(t/Math.max(dur,0.1),0,1)*(1+0.02*Math.sin(bp*Math.PI*2));
     this._drawCover(t,cp,zoom,{amp,progress:pr,audioTime:at,duration:dur,fade:fd});
     if(Number.isFinite(cp.alpha)&&cp.alpha<=0)return;
 
-    // 3. PAD CONTROLS (visuales en preview, zonas táctiles Instagram Reels) - dibujados ANTES del texto para que no lo tapen
-    this._drawPad(t,fd,at);
-
-    // 4. INFO
+    // 2. INFO (título + meta)
     this._drawInfo(t,fd);
 
-    // 5. WAVEFORM + PROGRESS + TIMES
+    // 3. WAVEFORM + PROGRESS + TIMES
     this._drawWaveformProgress(t,pr,at,dur,amp,fd);
 
-    // 6. NEW CONTROLS: Mute, Play/Pause, Speed, Info, Right Action Bar
+    // 4. NEW CONTROLS: Mute, Play/Pause, Speed, Info, Right Action Bar
     this._drawNewControls(t,fd,at);
 
-    // 7. BIO + MP
+    // 5. BIO + MP
     this._drawBioAndMP(t,fd);
 
-    // Pausa estilo Reel: frame oscurecido + glyph de play centrado
-    if(st.paused){
-      ctx.save();
-      ctx.fillStyle="rgba(0,0,0,.38)";ctx.fillRect(0,0,W,H);
-      const pcx=W/2,pcy=H/2,pr=Math.max(48,W*0.062);
-      ctx.fillStyle="rgba(250,250,250,.94)";
-      ctx.beginPath();ctx.arc(pcx,pcy,pr,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle=BLACK;
-      ctx.beginPath();ctx.moveTo(pcx-pr*0.3,pcy-pr*0.48);ctx.lineTo(pcx-pr*0.3,pcy+pr*0.48);ctx.lineTo(pcx+pr*0.55,pcy);ctx.closePath();ctx.fill();
-      ctx.restore();
-    }
+    // 5b. COLUMNA DERECHA DEL CANVAS (chip 2x + MANTENER)
+    this._drawActionColumn(t,fd);
+
+    // 6. PLAY/PAUSE — IG lo dibuja por ENCIMA del contenido (capa flotante)
+    this._drawPad(t,fd,at);
+
+    // 7. MARCA "El Búnker" al pie del reel (como la marca de agua de IG)
+    const lg=this._appear(t,0.85);ctx.save();ctx.globalAlpha=lg.alpha*fd;ctx.translate(0,lg.offset);ctx.fillStyle=WHITE;ctx.font=`700 ${L.logoSize}px ${BRAND_FONT}, ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";ctx.fillText(this.config.brand||"El Búnker",W/2,L.logoTop);ctx.restore();
 
     // Safe guides (preview only)
     if(pv&&this.config.showSafe&&this.guides)this._drawSafeArea();
@@ -1007,18 +1042,23 @@ export class BeatVideoComposer extends HTMLElement {
     const mp=this._appear(t,0.5);
     const genre=(b.genreName||b.genreSlug||"").toUpperCase();
     const parts=[genre||null,b.bpm?`${b.bpm} BPM`:null,b.musicalKey||null].filter(Boolean);
-    if(parts.length){ctx.save();ctx.globalAlpha=mp.alpha*fd;ctx.translate(0,mp.offset);ctx.fillStyle=LIGHT;ctx.font=`400 ${L.metaSize}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";ctx.fillText(parts.join("  ·  "),W/2,y);ctx.restore();}
+    if(parts.length){ctx.save();ctx.globalAlpha=mp.alpha*fd;ctx.translate(0,mp.offset);ctx.fillStyle=LIGHT;ctx.font=`400 ${L.metaSize}px ${SANS}`;ctx.textAlign="center";ctx.textBaseline="top";ctx.fillText(parts.join("  ·  "),W/2,y);ctx.restore();y+=L.metaSize+10;}
+    // Guarda dónde termina el bloque de texto para que la bio no lo pise
+    this._infoBottom=y;
+    return y;
   }
 
   _measureInfo(b){const ctx=this.ctx,L=this.layout;const tx=this.config.title?.trim()||b.title||"Beat";const ti=fitTitle(ctx,tx,L.titleMaxWidth,L.titleMaxLines,L.titleSize,L.titleMin);const lh=Math.round(ti.size*1.06);return{title:ti,lineHeight:lh,titleHeight:ti.lines.length*lh};}
 
   _drawWaveformProgress(t,pr,at,dur,amp,fd){
     const ctx=this.ctx,{W}=this.layout,L=this.layout;const wv=this._waveformData;
-    // Waveform alineada a zona segura con mismo gap que botón 2x (6px a cada lado)
-    const safeGap=6;
+    // Waveform con padding SIMÉTRICO (mismo margen izq/der) para que no quede desproporcionada.
+    // El extremo derecho además se recorta antes de la columna de acciones de IG.
+    const ml=L.waveMarginLeft??L.margin;
+    const mr=L.waveMarginRight??L.margin;
+    const sx=ml;
+    const maxX=Math.min(W-mr,L.waveSafeRight??(W-mr));
     const wy=L.waveTop,wh=L.waveHeight,bs=L.waveBars,gp=L.waveGap;
-    const sx=L.margin+safeGap;
-    const maxX=L.safe.right-70; // deja libre la columna de acciones de IG (like/comentarios/share/2x)
     const bw=(maxX-sx-gp*(bs-1))/bs;
     const cy=wy+wh/2;
 
@@ -1035,27 +1075,46 @@ export class BeatVideoComposer extends HTMLElement {
 
     // Progress bar (misma anchura que waveform)
     const py=L.progressTop;
-    const px=L.margin+safeGap;
+    const px=sx;
     const pw=maxX-px; // misma anchura reducida que el waveform
     ctx.fillStyle="rgba(255,255,255,0.1)";roundRectPath(ctx,px,py,pw,L.progressHeight,L.progressHeight/2);ctx.fill();ctx.fillStyle=ACCENT;roundRectPath(ctx,px,py,pw*pr,L.progressHeight,L.progressHeight/2);ctx.fill();
 
-    // Times (above progress bar) - alineados a waveform
+    // Times (above progress bar) - alineados a los extremos reales de la barra
     const ty = py + (L.timeOffsetY ?? -18);
-    ctx.fillStyle="rgba(250,250,250,0.9)";ctx.font=`500 ${L.timeSize}px ${MONO}`;ctx.textAlign="left";ctx.textBaseline="bottom";ctx.fillText(formatTime(at),px,ty);ctx.textAlign="right";ctx.fillText(formatTime(dur),px+pw,ty);ctx.textBaseline="alphabetic";
+    ctx.fillStyle="rgba(250,250,250,0.9)";ctx.font=`500 ${L.timeSize}px ${MONO}`;ctx.textAlign="left";ctx.textBaseline="bottom";ctx.fillText(formatTime(at),px,ty);ctx.textAlign="right";ctx.fillText(formatTime(dur),maxX,ty);ctx.textBaseline="alphabetic";
   }
 
   _drawBioAndMP(t,fd){
     const ctx=this.ctx,{W}=this.layout,L=this.layout;const bp=this._appear(t,0.72);
     ctx.save();ctx.globalAlpha=bp.alpha*fd;ctx.translate(0,bp.offset);
     ctx.textAlign="center";ctx.textBaseline="top";
-    // Línea 1: invitación con icono INFO (i en círculo)
-    ctx.fillStyle=LIGHT;ctx.font=`400 ${L.bioSize}px ${SANS}`;
-    const bioText="Escuchá el beat completo en la página web";
-    const bioX=W/2;
-    // Dibujar icono INFO a la izquierda del texto
-    const iconSize=L.bioSize*0.9;
-    const iconX=bioX-measure(ctx,bioText)/2-iconSize-6;
-    const iconY=L.bioTop+iconSize/2;
+
+    // UNA SOLA LÍNEA: "Escuchá el beat completo en elbunker.com.ar"
+    // El link va en celeste (LINK_BLUE), el resto en gris claro.
+    const link=String(this.config.web||"elbunker.com.ar").replace(/^https?:\/\//i,"").replace(/^www\./i,"").replace(/\/+$/,"");
+    const lead="Escuchá el beat completo en ";
+    const bs=L.bioSize;
+    ctx.font=`400 ${bs}px ${SANS}`;
+    const leadW=measure(ctx,lead);
+    ctx.font=`600 ${bs}px ${SANS}`;
+    const linkW=measure(ctx,link);
+    const iconSize=bs*0.9;
+    const gapIcon=7;
+    // Ancho total: icono + texto + link, centrado
+    const total=iconSize+gapIcon+leadW+linkW;
+    const startX=W/2-total/2;
+    // Anclaje DINÁMICO: la bio va SIEMPRE debajo del bloque título+meta,
+    // con un mínimo de aire, así nunca pisa el género / BPM / key.
+    // L.bioTop queda sólo como fallback si _infoBottom todavía no se calculó.
+    const infoBottom=Number.isFinite(this._infoBottom)?this._infoBottom:null;
+    const textY=infoBottom!=null?infoBottom+(L.bioOffset??36):L.bioTop;
+    const iconX=startX+iconSize/2;
+    const iconY=textY+iconSize/2;
+    // Registro dónde termina la bio (incluyendo el offset de la animación
+    // de entrada) para que el círculo play/pause quede SIEMPRE debajo.
+    this._bioBottom=textY+Math.max(bs,iconSize)+4+bp.offset;
+
+    // Icono INFO (i en círculo)
     ctx.save();
     ctx.strokeStyle=LIGHT;
     ctx.lineWidth=Math.max(1.5,iconSize*0.12);
@@ -1065,20 +1124,16 @@ export class BeatVideoComposer extends HTMLElement {
     ctx.textAlign="center";ctx.textBaseline="middle";
     ctx.fillText("i",iconX,iconY);
     ctx.restore();
-    // Texto
-    ctx.fillStyle=LIGHT;ctx.font=`400 ${L.bioSize}px ${SANS}`;
-    ctx.textAlign="center";ctx.textBaseline="top";
-    ctx.fillText(bioText,bioX,L.bioTop);
-    // Línea 2: link azul tipo hipervínculo
-    const link=String(this.config.web||"elbunker.com.ar").replace(/^https?:\/\//i,"").replace(/^www\./i,"").replace(/\/+$/,"");
-    const lsz=Math.round(L.bioSize*0.95);
-    ctx.font=`600 ${lsz}px ${SANS}`;
-    const lw=measure(ctx,link);
-    const ly=L.bioTop+L.bioSize+10;
-    ctx.fillStyle=LINK_BLUE;
-    ctx.fillText(link,W/2,ly);
-    ctx.strokeStyle="rgba(90,169,255,0.55)";ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.moveTo(W/2-lw/2,ly+lsz*1.14);ctx.lineTo(W/2+lw/2,ly+lsz*1.14);ctx.stroke();
+
+    // Texto gris + link celeste, en la misma línea
+    ctx.textAlign="left";ctx.textBaseline="top";
+    ctx.fillStyle=LIGHT;ctx.font=`400 ${bs}px ${SANS}`;
+    ctx.fillText(lead,startX+iconSize+gapIcon,textY);
+    const linkX=startX+iconSize+gapIcon+leadW;
+    ctx.fillStyle=LINK_BLUE;ctx.font=`600 ${bs}px ${SANS}`;
+    ctx.fillText(link,linkX,textY);
+    ctx.strokeStyle="rgba(90,169,255,0.5)";ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.moveTo(linkX,textY+bs*1.16);ctx.lineTo(linkX+linkW,textY+bs*1.16);ctx.stroke();
     ctx.restore();
 
     // Botón de pago (MercadoPago) - PRIMERO
@@ -1213,78 +1268,122 @@ export class BeatVideoComposer extends HTMLElement {
 
   _padButtons(){
     const L=this.layout;
-    const r=L.padButtonSize/2;
+    const r=L.playRadius??(L.padButtonSize/2);
+    // Y DINÁMICO: el círculo va debajo de la línea "Escuchá el beat completo..."
+    // para no pisarla nunca, y antes del waveform.
+    let cy=L.playCenterY??L.padCenterY;
+    if(Number.isFinite(this._bioBottom)){
+      const minY=this._bioBottom+r+18;            // holgura bajo la bio
+      const maxY=(L.waveTop-40)-r;                 // no invadir el waveform
+      if(maxY>minY)cy=Math.min(maxY,Math.max(minY,cy));
+      else cy=(minY+maxY)/2;
+    }
     return [
-      {id:"play",sym:"play",x:L.padCenterX,y:L.playY??L.padCenterY,r:L.playY?44:r,label:L.playY?"":"play / pausa"},
-      {id:"fast",sym:"forward",x:L.speedX??L.padRightX,y:L.speedY??L.padCenterY,r:L.speedY?30:r,label:"MANTENER",visualOnly:true},
+      {id:"play",sym:"play",x:L.playCenterX??L.padCenterX,y:cy,r,label:""},
     ];
   }
 
   _drawPad(t,fd,at){
-    const ctx=this.ctx,app=this._appear(t,0.65);
+    const ctx=this.ctx,L=this.layout;
+    // Entra junto al resto de la UI (después de la portada), nunca antes
+    const app=this._appear(t,0.30);
+    if(app.alpha<=0)return;
     const live=this.playing&&!this.recording,rate=live?this.audio.playbackRate:1,paused=live&&this.audio.paused;
     const beat=(at*(this.config.bpm||136)/60)%1;
     ctx.save();ctx.globalAlpha=app.alpha*fd;ctx.translate(0,app.offset);ctx.lineCap="round";ctx.lineJoin="round";
     for(const b of this._padButtons()){
-      const isVisualOnly = b.visualOnly === true;
       const hit=this._hit?.id===b.id&&performance.now()-this._hit.at<180;
-      const on=hit||(b.id==="fast"&&rate>1)||(b.id==="play"&&!paused);
-      const r=b.r*(hit?0.92:b.id==="play"&&!paused?1+0.04*(1-beat):1),k=r*0.4;
-      const baseAlpha = isVisualOnly ? 0.35 : 1;
+      const playing=this.playing&&!paused;
+      const on=hit||playing;
+      const r=b.r*(hit?0.92:playing?1+0.04*(1-beat):1),k=r*0.4;
+      // Disco de cristal translúcido claro (estilo Instagram)
       ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);
-      ctx.fillStyle=on ? `rgba(250,250,250,${baseAlpha})` : `rgba(0,0,0,${0.6*baseAlpha})`;
-      ctx.fill();
-      ctx.lineWidth=2.5;ctx.strokeStyle=`rgba(255,255,255,${0.55*baseAlpha})`;ctx.stroke();
-      ctx.strokeStyle=on?BLACK:WHITE;ctx.globalAlpha=baseAlpha;ctx.lineWidth=Math.max(2,k*0.3);ctx.beginPath();
-      // Draw symbol inside button
+      const g=ctx.createRadialGradient(b.x,b.y,r*0.1,b.x,b.y,r);
+      g.addColorStop(0,"rgba(235,235,235,0.62)");
+      g.addColorStop(1,"rgba(190,190,190,0.46)");
+      ctx.fillStyle=g;ctx.fill();
+      ctx.lineWidth=2;ctx.strokeStyle="rgba(255,255,255,0.35)";ctx.stroke();
+      ctx.strokeStyle=WHITE;ctx.lineWidth=Math.max(2,k*0.3);ctx.beginPath();
       if(b.id==="play"){
-        // Play/Pause: show triangle when paused, pause bars when playing
-        if(this.playing && !paused){
-          // Playing: show pause bars
-          const barWidth = Math.max(3, k*0.35);
-          const barHeight = r*1.0;
-          const barGap = k*0.4;
-          ctx.fillStyle=on?BLACK:WHITE;
+        // Play/Pause: triángulo ▶ cuando está pausado, barras ⏸ cuando reproduce
+        if(playing){
+          // Reproduciendo: barras de pausa
+          const barWidth=Math.max(4,r*0.17);
+          const barHeight=r*0.82;
+          const barGap=r*0.20;
+          ctx.fillStyle=WHITE;
           ctx.fillRect(b.x-barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
           ctx.fillRect(b.x+barGap-barWidth/2,b.y-barHeight/2,barWidth,barHeight);
         }else{
-          // Paused: show play triangle
-          ctx.fillStyle=on?BLACK:WHITE;
-          const triSize = r*0.9;
+          // Pausado: triángulo ▶ apuntando a la DERECHA (como Instagram)
+          ctx.fillStyle=WHITE;
+          const triSize=r*0.95;
           ctx.beginPath();
-          ctx.moveTo(b.x + triSize*0.3, b.y - triSize*0.5);
-          ctx.lineTo(b.x + triSize*0.3, b.y + triSize*0.5);
-          ctx.lineTo(b.x - triSize*0.5, b.y);
+          ctx.moveTo(b.x-triSize*0.28,b.y-triSize*0.46);
+          ctx.lineTo(b.x+triSize*0.50,b.y);
+          ctx.lineTo(b.x-triSize*0.28,b.y+triSize*0.46);
           ctx.closePath();
           ctx.fill();
         }
-      }else if(b.id==="fast"){
-        // Fast forward: "2x" text in circle (Instagram Reels style)
-        ctx.fillStyle=on?BLACK:WHITE;
-        ctx.font=`bold ${Math.round(k*0.95)}px Arial, "Segoe UI", system-ui, sans-serif`;
-        ctx.textAlign="center";ctx.textBaseline="middle";
-        ctx.fillText("2x",b.x,b.y+1);
-      }else{
-        // Fallback
-        ctx.moveTo(b.x-k*0.85,b.y-k*0.85);ctx.lineTo(b.x+k*0.85,b.y+k*0.85);
-        ctx.moveTo(b.x+k*0.85,b.y-k*0.85);ctx.lineTo(b.x-k*0.85,b.y+k*0.85);
-        ctx.stroke();
       }
-      ctx.stroke();ctx.globalAlpha=baseAlpha;
-      
-      // Label below button - for fast button, only "MANTENER" (el círculo ya muestra "2x")
-      ctx.fillStyle=LIGHT;
-      const labelSize = this.layout.H>1500 ? 18 : 15;
-      ctx.font=`500 ${labelSize}px ${SANS}`;
-      ctx.textBaseline="top";
-      ctx.textAlign="center";
-      if(b.id==="fast"){
-        ctx.font=`500 ${Math.max(10, Math.round(labelSize*0.8))}px ${SANS}`;
-        ctx.fillText("MANTENER", b.x, b.y + b.r + 8);
-      }else{
-        ctx.fillText(b.label, b.x, b.y + b.r + 12);
-      }
+      ctx.stroke();ctx.globalAlpha=1;
     }
+    ctx.restore();
+  }
+
+  /**
+   * Columna derecha de Instagram dibujada EN EL CANVAS (parte del video exportado).
+   * Acá vive el control de velocidad "2x" + la leyenda "MANTENER".
+   *
+   * - El chip 2x se posiciona con L.speedX / L.speedY, alineado con la parte
+   *   baja de la publicación (bloque de pago), nunca en la zona alta del título.
+   * - "MANTENER" va DEBAJO del chip y usa SANS con weight 700, equivalente al
+   *   contador de likes del overlay HTML (font-weight 700 / font-size 11px).
+   * - Los likes / comentarios / compartir siguen en el overlay HTML para no
+   *   duplicar iconos; este método sólo agrega el control de velocidad.
+   */
+  _drawActionColumn(t,fd){
+    const ctx=this.ctx,L=this.layout;
+    const app=this._appear(t,0.72);
+    if(app.alpha<=0)return;
+
+    const cx=L.speedX??L.actionsX??L.padRightX;
+    const cy=L.speedY??L.actionsTop;
+    const r=L.speedRadius??36;
+    const labelSize=L.speedLabelSize??18;
+    const labelGap=L.speedLabelGap??10;
+
+    ctx.save();
+    ctx.globalAlpha=app.alpha*fd;
+    ctx.translate(0,app.offset);
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+
+    // Estado activo: chip blanco con texto oscuro (igual que IG).
+    const live=this.playing&&!this.recording;
+    const rate=live?this.audio.playbackRate:1;
+    const fast=rate>1;
+    const hit=this._hit?.id==="fast"&&performance.now()-this._hit.at<180;
+
+    // Chip circular
+    ctx.beginPath();ctx.arc(cx,cy,r*(hit?0.94:1),0,Math.PI*2);
+    ctx.fillStyle=fast?"#fafafa":"rgba(0,0,0,0.55)";
+    ctx.fill();
+    ctx.lineWidth=2.5;
+    ctx.strokeStyle=fast?"#fafafa":"rgba(255,255,255,0.55)";
+    ctx.stroke();
+
+    // Texto "2x" centrado dentro del chip
+    ctx.font=`800 ${Math.round(r*0.78)}px ${SANS}`;
+    ctx.fillStyle=fast?"#090909":"#ffffff";
+    ctx.fillText("2x",cx,cy+r*0.02);
+
+    // "MANTENER" DEBAJO del chip, misma tipografía que los contadores de acciones.
+    ctx.font=`700 ${labelSize}px ${SANS}`;
+    ctx.fillStyle="#ffffff";
+    ctx.shadowColor="rgba(0,0,0,0.7)";ctx.shadowBlur=6;ctx.shadowOffsetY=1;
+    ctx.textBaseline="top";
+    ctx.fillText("MANTENER",cx,cy+r+labelGap);
     ctx.restore();
   }
 

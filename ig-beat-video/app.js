@@ -513,15 +513,9 @@ function bindEvents() {
     window.open(`/simulador/?${params.toString()}`, '_blank');
   });
 
-  const rcSpeed = $("#rcSpeed");
-  if (rcSpeed) {
-    rcSpeed.addEventListener("click", () => {
-      const comp = $("#composer");
-      if (!comp) return;
-      comp.press("fast");
-      rcSpeed.classList.toggle("on", (comp.audio?.playbackRate || 1) > 1);
-    });
-  }
+  // El control de velocidad "2x" + "MANTENER" vive EN EL CANVAS
+  // (ig-beat-video.js :: _drawActionColumn) y se dispara desde el hit-test
+  // del canvas, así que no hay ningún #rcSpeed en el overlay HTML.
 
   for (const b of viewTabs) b.addEventListener("click", () => setView(b.dataset.view));
   updateReelCaption();
