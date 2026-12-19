@@ -372,7 +372,15 @@ export class BeatVideoComposer extends HTMLElement {
   _drawPoster(){if(!this.ctx||!this.layout)return;const cfgDur=Number(this.config.duration)||0;const posterDur=cfgDur>0?cfgDur:(this._clipDuration||25);if(this._pausedT!=null){const t=this._pausedT;const dur=posterDur;this.draw(t,{progress:dur?t/dur:0,audioTime:t,duration:dur,amp:this._amp,preview:true,paused:true});}else{this.draw(Math.min(1.5,posterDur),{progress:0,audioTime:0,duration:posterDur,amp:0,preview:true});}}
   disconnectedCallback(){this.stop();}
 
-  setConfig(p={}){const pa=this.config.aspect;this.config={...this.config,...p};if(!this._built||!this.layout)return this.config;if(this.config.aspect!==pa)this._rebuildLayout();this._drawPoster();return this.config;}
+  setConfig(p={}){
+    const pa=this.config.aspect;
+    this.config={...this.config,...p};
+    if(this._monitor) this._monitor.gain.value=this.config.monitor?1:0;
+    if(!this._built||!this.layout) return this.config;
+    if(this.config.aspect!==pa) this._rebuildLayout();
+    this._drawPoster();
+    return this.config;
+  }
   getConfig(){return{...this.config};}
 
   async setBeat(beat){
