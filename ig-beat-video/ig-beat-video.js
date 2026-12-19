@@ -39,17 +39,17 @@ const ASPECTS = {
     safe: { top: 220, bottom: 1420, right: 920 },
     margin: 80,
     // Marca "El Búnker" al pie de la zona segura (antes de la UI inferior de IG).
-    logoTop: 1386,
+    logoTop: 1378,
     logoSize: 32,
     // Cover: 220..700 (480x480 centrada, debajo de la barra superior de IG).
     coverTop: 220,
     coverSize: 480,
     coverRadius: 20,
-    // Título 900..1060 (debajo del botón de pausa, que centra en y=820);
-    // meta (género/BPM/key) debajo del título.
-    metaTop: 1028,
-    titleTop: 900,
-    infoTop: 1028,
+    // Título 730..~848 + meta debajo: van ARRIBA del botón de pausa (y=1075),
+    // así el círculo de pausa no tapa el texto.
+    metaTop: 858,
+    titleTop: 730,
+    infoTop: 858,
     titleSize: 56,
     titleMin: 36,
     titleMaxLines: 2,
@@ -59,8 +59,8 @@ const ASPECTS = {
     metaSize: 20,
     metaGap: 8,
     metaBelowTitleGap: 10,
-    // Waveform y timeline: 1080..1180 aprox (debajo de título + meta)
-    waveTop: 1080,
+    // Waveform y timeline arriba del botón de pausa (900..981 aprox).
+    waveTop: 900,
     waveHeight: 40,
     waveBars: 72,
     waveGap: 3,
@@ -70,14 +70,15 @@ const ASPECTS = {
     waveMarginRight: 80,
     waveSafeRight: 920,
     // Progress bar
-    progressTop: 1155,
+    progressTop: 975,
     progressHeight: 6,
     // Time labels (se alinean a los extremos reales de la barra)
     timeSize: 18,
     timeOffsetY: -18,
-    // Botón pausa (IG overlay): centro en y=820, arriba del título.
+    // Botón pausa (IG overlay): centro en y=1075 (~56% del alto), donde cae el
+    // play nativo de IG en el reproductor con la barra inferior visible.
     playCenterX: 540,
-    playCenterY: 820,
+    playCenterY: 1075,
     playRadius: 70,
     // Columna de acciones de IG (lado derecho)
     actionsX: 998,
@@ -99,17 +100,18 @@ const ASPECTS = {
     speedLabelGap: 12,
     playY: null,
     // "Escuchá el beat completo..." dentro de la zona segura, debajo de los checks.
-    bioBottomTop: 1362,
-    bioTop: 1362,
+    bioBottomTop: 1350,
+    bioTop: 1350,
     bioSize: 20,
     bioOffset: 10,
-    // Botón Mercado Pago (1190..1258) + "Pago seguro" (1274..1292)
-    // checks 1308/1326/1344 => último ~1352; bio 1362..1382; logo 1386..1418.
+    // Botón Mercado Pago (1180..1248) + "Pago seguro" (1264..1282),
+    // debajo del botón de pausa (que ocupa 1005..1145).
+    // checks 1292/1310/1328 => último ~1336; bio 1350..1370; logo 1378..1410.
     // Ancho 600 (centrado) => x 240..840, lejos del chip 2x (x<=180).
-    mpPointsTop: 1308,
+    mpPointsTop: 1292,
     mpPointSize: 15,
     mpPointGap: 18,
-    mpTop: 1190,
+    mpTop: 1180,
     mpBtnWidth: 600,
     mpBtnHeight: 68,
     mpBtnRadius: 12,
